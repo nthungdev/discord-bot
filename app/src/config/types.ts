@@ -248,6 +248,15 @@ function isServerAdminKillSwitchActive(): boolean {
   return process.env[SERVER_ADMIN_KILL_SWITCH_ENV] === "false";
 }
 
+/**
+ * Process-wide gate for server administration. Returns `false` while the
+ * `ENABLE_SERVER_ADMIN_CAPABILITY=false` kill switch is set. Guilds still need
+ * their own `serverAdmin.enabled` opt-in.
+ */
+export function isServerAdminGloballyAllowed(): boolean {
+  return !isServerAdminKillSwitchActive();
+}
+
 function pickPositiveOrDefault(
   value: number | undefined,
   fallback: number,
