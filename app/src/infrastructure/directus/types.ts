@@ -4,6 +4,9 @@ import type {
   BotGuildConfig,
   GuildMembersConfigMember,
   RoastFeatureConfig,
+  ServerAdminConfirmationConfig,
+  ServerAdminLimitsConfig,
+  ServerAdminScopesConfig,
   SmartReplyConfig,
   ValorantFeaturesConfig,
   VoiceBouncerCapabilityConfig,
@@ -145,6 +148,19 @@ export interface DirectusGuildConfigRaw {
   voice_companion_participation_mode?:
     | VoiceCompanionCapabilityConfig["participationMode"]
     | null;
+
+  // Server Admin
+  server_admin_enabled?: boolean | null;
+  server_admin_allowed_user_ids?: string[] | null;
+  server_admin_allowed_role_ids?: string[] | null;
+  server_admin_allow_guild_owner?: boolean | null;
+  server_admin_allow_discord_admins?: boolean | null;
+  server_admin_protected_role_ids?: string[] | null;
+  server_admin_protected_channel_ids?: string[] | null;
+  server_admin_audit_channel_id?: string | null;
+  server_admin_scopes?: ServerAdminScopesConfig | null;
+  server_admin_confirmation?: ServerAdminConfirmationConfig | null;
+  server_admin_limits?: ServerAdminLimitsConfig | null;
 
   // Guild Metadata
   guild_emojis?: Record<string, string[]> | null;

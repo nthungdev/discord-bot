@@ -89,6 +89,7 @@ const GROUP_DEFINITIONS = {
   matchmaking: "group_matchmaking",
   valorant: "group_valorant",
   voiceCompanion: "group_voice_companion",
+  serverAdmin: "group_server_admin",
   guildMetadata: "group_guild_metadata",
 } as const;
 
@@ -1146,6 +1147,121 @@ export const COLLECTIONS: DirectusCollectionDefinition[] = [
             { text: "Push to Talk", value: "push_to_talk" },
           ]),
           group: GROUP_DEFINITIONS.voiceCompanion,
+        },
+      },
+
+      // Group: Server Admin
+      createGroupField(GROUP_DEFINITIONS.serverAdmin, "admin_panel_settings"),
+      {
+        field: "server_admin_enabled",
+        type: "boolean",
+        schema: { default_value: false },
+        meta: {
+          interface: "boolean",
+          note: "Master opt-in for server administration. Off by default.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_allowed_user_ids",
+        type: "json",
+        meta: {
+          interface: "tags",
+          special: ["cast-json"],
+          note: "Discord user IDs allowed to order admin actions.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_allowed_role_ids",
+        type: "json",
+        meta: {
+          interface: "tags",
+          special: ["cast-json"],
+          note: "Discord role IDs allowed to order admin actions.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_allow_guild_owner",
+        type: "boolean",
+        schema: { default_value: true },
+        meta: {
+          interface: "boolean",
+          note: "Treat the guild owner as an authorized operator.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_allow_discord_admins",
+        type: "boolean",
+        schema: { default_value: false },
+        meta: {
+          interface: "boolean",
+          note: "Treat members with the Discord Administrator permission as authorized operators.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_protected_role_ids",
+        type: "json",
+        meta: {
+          interface: "tags",
+          special: ["cast-json"],
+          note: "Role IDs that admin actions must never edit, delete, or target.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_protected_channel_ids",
+        type: "json",
+        meta: {
+          interface: "tags",
+          special: ["cast-json"],
+          note: "Channel IDs that admin actions must never edit, delete, or lock out.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_audit_channel_id",
+        type: "string",
+        meta: {
+          interface: "input",
+          note: "Channel ID that receives admin action audit logs.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_scopes",
+        type: "json",
+        meta: {
+          interface: "input-code",
+          options: { language: "json" },
+          special: ["cast-json"],
+          note: "Scope switches, all false by default: memberModeration, voiceModeration, messageModeration, roleManagement, channelManagement, serverSettings, automodAndEvents, destructiveActions.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_confirmation",
+        type: "json",
+        meta: {
+          interface: "input-code",
+          options: { language: "json" },
+          special: ["cast-json"],
+          note: "Defaults: timeoutSeconds 90, requireReason false, requireModalForHighRisk true, allowOtherAuthorizedModToConfirm false.",
+          group: GROUP_DEFINITIONS.serverAdmin,
+        },
+      },
+      {
+        field: "server_admin_limits",
+        type: "json",
+        meta: {
+          interface: "input-code",
+          options: { language: "json" },
+          special: ["cast-json"],
+          note: "Defaults: maxTimeoutMinutes 40320, maxBulkDeleteCount 50, maxPlanSteps 10.",
+          group: GROUP_DEFINITIONS.serverAdmin,
         },
       },
 

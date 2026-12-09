@@ -11,12 +11,17 @@ import type {
   MatchmakingCapabilityConfig,
   ModerationCapabilityConfig,
   RoastFeatureConfig,
+  ServerAdminCapabilityConfig,
+  ServerAdminConfirmationConfig,
+  ServerAdminLimitsConfig,
+  ServerAdminScopesConfig,
   SmartReplyConfig,
   ValorantCapabilityConfig,
   ValorantFeaturesConfig,
   VoiceBouncerCapabilityConfig,
   VoiceCompanionCapabilityConfig,
 } from "../../config/types";
+import { SERVER_ADMIN_SCOPE_NAMES } from "../../config/types";
 import type { ModelConfig } from "../../genAi/types";
 import type { DirectusGuildConfigRaw, DirectusSystemConfigRaw } from "./types";
 
@@ -879,6 +884,137 @@ function extractVoiceCompanionConfig(
   return nonEmptyOrUndefined(result);
 }
 
+/** Reads an own property only, so inherited prototype keys never grant access. */
+function ownValue(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function parseServerAdminScopes(
+  value: unknown,
+): ServerAdminScopesConfig | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined;
+  }
+  const result: ServerAdminScopesConfig = {};
+  for (const scope of SERVER_ADMIN_SCOPE_NAMES) {
+    assignDefined(result, scope, pickBoolean(ownValue(value, scope)));
+  }
+  return nonEmptyOrUndefined(result);
+}
+
+function parseServerAdminConfirmation(
+  value: unknown,
+): ServerAdminConfirmationConfig | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined;
+  }
+  const result: ServerAdminConfirmationConfig = {};
+  assignDefined(
+    result,
+    "timeoutSeconds",
+    pickPositiveNumber(ownValue(value, "timeoutSeconds")),
+  );
+  assignDefined(
+    result,
+    "requireReason",
+    pickBoolean(ownValue(value, "requireReason")),
+  );
+  assignDefined(
+    result,
+    "requireModalForHighRisk",
+    pickBoolean(ownValue(value, "requireModalForHighRisk")),
+  );
+  assignDefined(
+    result,
+    "allowOtherAuthorizedModToConfirm",
+    pickBoolean(ownValue(value, "allowOtherAuthorizedModToConfirm")),
+  );
+  return nonEmptyOrUndefined(result);
+}
+
+function parseServerAdminLimits(
+  value: unknown,
+): ServerAdminLimitsConfig | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined;
+  }
+  const result: ServerAdminLimitsConfig = {};
+  assignDefined(
+    result,
+    "maxTimeoutMinutes",
+    pickPositiveNumber(ownValue(value, "maxTimeoutMinutes")),
+  );
+  assignDefined(
+    result,
+    "maxBulkDeleteCount",
+    pickPositiveNumber(ownValue(value, "maxBulkDeleteCount")),
+  );
+  assignDefined(
+    result,
+    "maxPlanSteps",
+    pickPositiveNumber(ownValue(value, "maxPlanSteps")),
+  );
+  return nonEmptyOrUndefined(result);
+}
+
+function extractServerAdminConfig(
+  row: DirectusGuildConfigRaw,
+): ServerAdminCapabilityConfig | undefined {
+  const result: ServerAdminCapabilityConfig = {};
+  assignDefined(result, "enabled", pickBoolean(row.server_admin_enabled));
+  assignDefined(
+    result,
+    "allowedUserIds",
+    parseStringArray(row.server_admin_allowed_user_ids),
+  );
+  assignDefined(
+    result,
+    "allowedRoleIds",
+    parseStringArray(row.server_admin_allowed_role_ids),
+  );
+  assignDefined(
+    result,
+    "allowGuildOwner",
+    pickBoolean(row.server_admin_allow_guild_owner),
+  );
+  assignDefined(
+    result,
+    "allowDiscordAdministrators",
+    pickBoolean(row.server_admin_allow_discord_admins),
+  );
+  assignDefined(
+    result,
+    "protectedRoleIds",
+    parseStringArray(row.server_admin_protected_role_ids),
+  );
+  assignDefined(
+    result,
+    "protectedChannelIds",
+    parseStringArray(row.server_admin_protected_channel_ids),
+  );
+  assignDefined(
+    result,
+    "auditLogChannelId",
+    pickNonEmptyString(row.server_admin_audit_channel_id),
+  );
+  assignDefined(
+    result,
+    "scopes",
+    parseServerAdminScopes(row.server_admin_scopes),
+  );
+  assignDefined(
+    result,
+    "confirmation",
+    parseServerAdminConfirmation(row.server_admin_confirmation),
+  );
+  assignDefined(
+    result,
+    "limits",
+    parseServerAdminLimits(row.server_admin_limits),
+  );
+  return nonEmptyOrUndefined(result);
+}
+
 /**
  * Maps a raw flattened Directus `bot_guild_configs` row into a `BotGuildConfig`.
  */
@@ -919,6 +1055,7 @@ export function mapDirectusRowToBotGuildConfig(
   assignDefined(result, "matchmaking", extractMatchmakingConfig(row));
   assignDefined(result, "valorant", extractValorantConfig(row));
   assignDefined(result, "voiceCompanion", extractVoiceCompanionConfig(row));
+  assignDefined(result, "serverAdmin", extractServerAdminConfig(row));
 
   return result;
 }
@@ -1184,6 +1321,67 @@ function flattenVoiceCompanionConfig(
   return payload;
 }
 
+function flattenServerAdminConfig(
+  serverAdmin?: ServerAdminCapabilityConfig,
+): Partial<DirectusGuildConfigRaw> {
+  if (!serverAdmin) {
+    return {};
+  }
+  const payload: Partial<DirectusGuildConfigRaw> = {};
+  assignDefined(payload, "server_admin_enabled", serverAdmin.enabled);
+  assignDefined(
+    payload,
+    "server_admin_allowed_user_ids",
+    cloneStringArray(serverAdmin.allowedUserIds),
+  );
+  assignDefined(
+    payload,
+    "server_admin_allowed_role_ids",
+    cloneStringArray(serverAdmin.allowedRoleIds),
+  );
+  assignDefined(
+    payload,
+    "server_admin_allow_guild_owner",
+    serverAdmin.allowGuildOwner,
+  );
+  assignDefined(
+    payload,
+    "server_admin_allow_discord_admins",
+    serverAdmin.allowDiscordAdministrators,
+  );
+  assignDefined(
+    payload,
+    "server_admin_protected_role_ids",
+    cloneStringArray(serverAdmin.protectedRoleIds),
+  );
+  assignDefined(
+    payload,
+    "server_admin_protected_channel_ids",
+    cloneStringArray(serverAdmin.protectedChannelIds),
+  );
+  assignDefined(
+    payload,
+    "server_admin_audit_channel_id",
+    serverAdmin.auditLogChannelId,
+  );
+  assignDefined(
+    payload,
+    "server_admin_scopes",
+    serverAdmin.scopes ? { ...serverAdmin.scopes } : undefined,
+  );
+  assignDefined(
+    payload,
+    "server_admin_confirmation",
+    serverAdmin.confirmation ? { ...serverAdmin.confirmation } : undefined,
+  );
+  assignDefined(
+    payload,
+    "server_admin_limits",
+    serverAdmin.limits ? { ...serverAdmin.limits } : undefined,
+  );
+  return payload;
+}
+
 /**
  * Maps a partial `BotGuildConfig` into flattened `DirectusGuildConfigRaw` columns without inventing defaults.
  */
@@ -1224,6 +1422,7 @@ export function mapPartialBotGuildConfigToDirectusPayload(
     ...flattenMatchmakingConfig(partial.matchmaking),
     ...flattenValorantFeaturesToRaw(partial.valorant?.features),
     ...flattenVoiceCompanionConfig(partial.voiceCompanion),
+    ...flattenServerAdminConfig(partial.serverAdmin),
   };
 }
 
@@ -1416,6 +1615,32 @@ function mergeValorantConfig(
   return nonEmptyOrUndefined(merged);
 }
 
+function mergeServerAdminConfig(
+  fallback: ServerAdminCapabilityConfig | undefined,
+  incoming: ServerAdminCapabilityConfig | undefined,
+): ServerAdminCapabilityConfig | undefined {
+  if (!(incoming && fallback)) {
+    return incoming ?? fallback;
+  }
+  const merged: ServerAdminCapabilityConfig = { ...fallback, ...incoming };
+  assignDefined(
+    merged,
+    "scopes",
+    mergeSubObject(fallback.scopes, incoming.scopes),
+  );
+  assignDefined(
+    merged,
+    "confirmation",
+    mergeSubObject(fallback.confirmation, incoming.confirmation),
+  );
+  assignDefined(
+    merged,
+    "limits",
+    mergeSubObject(fallback.limits, incoming.limits),
+  );
+  return merged;
+}
+
 function mergeGuildRowOverFallback(
   fallback: BotGuildConfig,
   row: DirectusGuildConfigRaw,
@@ -1471,6 +1696,11 @@ function mergeGuildRowOverFallback(
     merged,
     "voiceCompanion",
     mergeSubObject(fallback.voiceCompanion, mapped.voiceCompanion),
+  );
+  assignDefined(
+    merged,
+    "serverAdmin",
+    mergeServerAdminConfig(fallback.serverAdmin, mapped.serverAdmin),
   );
 
   return merged;
