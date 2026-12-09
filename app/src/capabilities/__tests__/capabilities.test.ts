@@ -94,6 +94,27 @@ describe("Capability System", () => {
       process.env.ENABLE_POLICE_CAPABILITY = prevEnv;
     });
 
+    it("registers ServerAdminCapability unless the server admin kill switch is set", () => {
+      const mockClient = {
+        on: vi.fn(),
+        once: vi.fn(),
+      } as unknown as Client;
+
+      vi.stubEnv("ENABLE_SERVER_ADMIN_CAPABILITY", "");
+      const allowed = new DiscordBotEngine(mockClient)
+        .getCapabilities()
+        .map((c) => c.id);
+      expect(allowed).toContain("server-admin");
+
+      vi.stubEnv("ENABLE_SERVER_ADMIN_CAPABILITY", "false");
+      const blocked = new DiscordBotEngine(mockClient)
+        .getCapabilities()
+        .map((c) => c.id);
+      expect(blocked).not.toContain("server-admin");
+
+      vi.unstubAllEnvs();
+    });
+
     it("should register ModerationCapability when ENABLE_POLICE_CAPABILITY is 'true'", () => {
       const mockClient = {
         on: vi.fn(),
