@@ -174,6 +174,7 @@ export class VoiceSession extends EventEmitter {
           botId: guild.client.user.id,
           client: guild.client,
           guild,
+          source: "voice",
           channel:
             "isTextBased" in channel &&
             typeof (channel as { isTextBased?: unknown }).isTextBased ===

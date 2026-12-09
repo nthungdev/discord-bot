@@ -1,5 +1,15 @@
-import type { Client, Guild, TextBasedChannel } from "discord.js";
+import type { Client, Guild, GuildMember, TextBasedChannel } from "discord.js";
+import type { BotGuildConfig } from "../config/types";
+import type { PendingAdminAction } from "../services/server-admin/types";
 
+/** Entry point that produced a tool request. */
+export type ToolRequestSource = "chat" | "slash" | "voice";
+
+/**
+ * Request-scoped data handed to every tool. Authority-related fields are
+ * optional and fail closed: a missing `member`, `guildConfig`, `source`, or
+ * `pendingAdminActions` means the request is not authorized for admin tools.
+ */
 export interface ToolExecutionContext {
   botId: string;
   client?: Client;
@@ -11,6 +21,16 @@ export interface ToolExecutionContext {
     username: string;
     displayName: string;
   };
+  /** Live guild member of the requester, with current roles. */
+  member?: GuildMember | null;
+  /** Live guild config for the bot handling the request. */
+  guildConfig?: BotGuildConfig;
+  source?: ToolRequestSource;
+  /**
+   * Collector for admin actions staged during this request. Propose tools push
+   * into it; the entry point posts one confirmation card per action afterwards.
+   */
+  pendingAdminActions?: PendingAdminAction[];
 }
 
 export type ToolParameterType =

@@ -13,7 +13,11 @@ import {
 import { getToolRegistry } from "../../../tools/registry";
 import { resolveProviderApiKey } from "../../../utils/genAi";
 import { DEFAULT_GEMINI_LIVE_MODEL, DEFAULT_VOICE_NAME } from "../constants";
-import { buildFunctionDeclarations, executeToolCalls } from "./tool-bridge";
+import {
+  buildFunctionDeclarations,
+  executeToolCalls,
+  toVoiceToolContext,
+} from "./tool-bridge";
 import type {
   IStreamingGenAiSession,
   LiveContentTurn,
@@ -64,7 +68,7 @@ export class GeminiLiveSession
     const tools: Tool[] = [];
     if (config.enableTools !== false && config.toolContext) {
       const availableTools = await getToolRegistry().getAvailableTools(
-        config.toolContext,
+        toVoiceToolContext(config.toolContext),
       );
       if (availableTools.length > 0) {
         tools.push({

@@ -5,6 +5,7 @@ import {
   Events,
   GatewayIntentBits,
   type Guild,
+  type GuildMember,
   type Interaction,
   type Message,
   MessageType,
@@ -129,12 +130,29 @@ function buildPromptText(messages: DiscordMessage[]): string {
 }
 
 /**
- * Builds tool definitions and execution context for available bot tools.
+ * Returns the live member for the batch's last author, or `null` when it
+ * cannot be resolved from the triggering message without guessing.
  */
-async function buildToolContext(
+function resolveRequesterMember(
+  message: Message<boolean>,
+  lastMessage: DiscordMessage,
+): GuildMember | null {
+  if (message.author.id !== lastMessage.authorId) {
+    return null;
+  }
+  return message.member ?? null;
+}
+
+/**
+ * Builds tool definitions and execution context for available bot tools.
+ * The requester member is the author of the triggering message, so ambient
+ * channel messages never lend their authors' authority to the request.
+ */
+export async function buildToolContext(
   botId: string,
   message: Message<boolean>,
   lastMessage: DiscordMessage,
+  guildConfig?: BotGuildConfig,
 ): Promise<{ tools?: ToolDefinition[]; toolContext?: ToolExecutionContext }> {
   const toolContext: ToolExecutionContext = {
     botId,
@@ -147,6 +165,10 @@ async function buildToolContext(
       username: lastMessage.authorUsername,
       displayName: lastMessage.authorDisplayName,
     },
+    member: resolveRequesterMember(message, lastMessage),
+    guildConfig,
+    source: "chat",
+    pendingAdminActions: [],
   };
   const tools = await getToolRegistry().getAvailableTools(toolContext);
   return { tools, toolContext };
@@ -444,7 +466,12 @@ async function preparePromptAndTools(
   let toolContext: ToolExecutionContext | undefined;
 
   if (enableDiscordTools) {
-    const toolData = await buildToolContext(botId, message, lastMessage);
+    const toolData = await buildToolContext(
+      botId,
+      message,
+      lastMessage,
+      guildConfig,
+    );
     tools = toolData.tools;
     toolContext = toolData.toolContext;
   }
