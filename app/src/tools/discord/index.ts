@@ -1,5 +1,10 @@
 import type { ToolDefinition } from "../types";
 import {
+  discordAdminMemberManageTool,
+  discordGetAuditLogsTool,
+  discordGetMyCapabilitiesTool,
+} from "./admin";
+import {
   discordGetChannelInfoTool,
   discordGetChannelMembersTool,
   discordListChannelsTool,
@@ -15,6 +20,7 @@ import { discordListRolesTool } from "./role";
 import { discordGetServerInfoTool, discordGetServerOwnerTool } from "./server";
 import { discordGetVoiceChannelStateTool } from "./voice";
 
+export * from "./admin";
 export * from "./channel";
 export * from "./event";
 export * from "./member";
@@ -37,4 +43,7 @@ export const discordTools: ToolDefinition[] = [
   discordGetPinnedMessagesTool as unknown as ToolDefinition,
   discordReactToMessageTool as unknown as ToolDefinition,
   discordGetScheduledEventsTool as unknown as ToolDefinition,
+  discordGetMyCapabilitiesTool as unknown as ToolDefinition,
+  discordGetAuditLogsTool as unknown as ToolDefinition,
+  discordAdminMemberManageTool as unknown as ToolDefinition,
 ];
