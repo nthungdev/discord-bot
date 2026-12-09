@@ -71,6 +71,8 @@ export interface PendingAdminAction {
   guildId: string;
   channelId: string;
   requestedByUserId: string;
+  /** Requester's Discord tag at proposal time, for audit reasons and logs. */
+  requestedByTag?: string;
   source: ServerAdminActionSource;
   kind: AdminActionKind;
   risk: ServerAdminRiskTier;
