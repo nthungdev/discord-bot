@@ -1208,7 +1208,7 @@ export const COLLECTIONS: DirectusCollectionDefinition[] = [
         meta: {
           interface: "tags",
           special: ["cast-json"],
-          note: "Role IDs that admin actions must never edit, delete, or target.",
+          note: "Role IDs that admin actions must never edit, delete, or lock out.",
           group: GROUP_DEFINITIONS.serverAdmin,
         },
       },

@@ -224,6 +224,13 @@ describe("resolveServerAdminConfig", () => {
     expect(resolved.limits.maxPlanSteps).toBe(10);
   });
 
+  it("reports enabled false while the env kill switch is active", () => {
+    vi.stubEnv("ENABLE_SERVER_ADMIN_CAPABILITY", "false");
+    const resolved = resolveServerAdminConfig(guildWith({ enabled: true }));
+    expect(resolved.enabled).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
   it("does not share array references with the source config", () => {
     const source = guildWith({ allowedUserIds: ["u1"] });
     const resolved = resolveServerAdminConfig(source);

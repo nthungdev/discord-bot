@@ -269,6 +269,7 @@ function resolveServerAdminScopes(
 
 /**
  * Applies owner-decided defaults to a guild's `serverAdmin` config.
+ * `enabled` is forced to `false` while the env kill switch is active.
  * Booleans that grant access only become `true` when explicitly set, except
  * `allowGuildOwner` and `requireModalForHighRisk` which default to `true`.
  */
@@ -290,7 +291,7 @@ export function resolveServerAdminConfig(
   } = guildConfig?.serverAdmin ?? {};
 
   return {
-    enabled: enabled === true,
+    enabled: enabled === true && !isServerAdminKillSwitchActive(),
     allowedUserIds: [...allowedUserIds],
     allowedRoleIds: [...allowedRoleIds],
     allowGuildOwner: allowGuildOwner !== false,
