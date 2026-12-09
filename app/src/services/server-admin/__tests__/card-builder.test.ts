@@ -250,6 +250,11 @@ describe("buildAuditLogEmbed", () => {
   });
 });
 
+function firstModalInput(modal: { components: unknown[] }): unknown {
+  const row = modal.components[0] as { components: unknown[] };
+  return row.components[0];
+}
+
 describe("high-risk confirmation modal", () => {
   it("asks for CONFIRM by default", () => {
     const modal = buildHighRiskConfirmModal(
@@ -257,7 +262,7 @@ describe("high-risk confirmation modal", () => {
     ).toJSON();
     expect(modal.custom_id).toBe(`sadm:modal:${ACTION_ID}`);
     expect(modal.title.length).toBeLessThanOrEqual(45);
-    const input = modal.components[0].components[0] as {
+    const input = firstModalInput(modal) as {
       custom_id: string;
       label: string;
     };
@@ -269,7 +274,7 @@ describe("high-risk confirmation modal", () => {
     const modal = buildHighRiskConfirmModal(pendingAction({ risk: "high" }), {
       expectedText: "Spammer",
     }).toJSON();
-    const input = modal.components[0].components[0] as { label: string };
+    const input = firstModalInput(modal) as { label: string };
     expect(input.label).toBe("Type Spammer to proceed");
   });
 
