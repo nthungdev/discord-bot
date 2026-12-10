@@ -584,6 +584,20 @@ describe("ServerAdminService", () => {
       expect(cardEmbed(card).title).toBe("Admin action expired");
     });
 
+    it("disables a card attached after the action expires", async () => {
+      const action = await proposeOk(h);
+      h.clock.now = START + 91_000;
+      expect(h.service.store.sweep()).toBe(1);
+      expect(h.gateway.editMessage).not.toHaveBeenCalled();
+
+      expect(h.service.attachCardMessage(action.id, "late-card")).toBe(true);
+
+      const [, messageId, card] = h.gateway.editMessage.mock.calls[0];
+      expect(messageId).toBe("late-card");
+      expect(cardEmbed(card).title).toBe("Admin action expired");
+      expect(cardButtonsDisabled(card)).toBe(true);
+    });
+
     it("marks the action failed on a Discord API error", async () => {
       spammer.timeout.mockRejectedValueOnce(
         new DiscordAPIError(

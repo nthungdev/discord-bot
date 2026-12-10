@@ -323,7 +323,14 @@ export class ServerAdminService {
 
   /** Records the message carrying the card so expiry can edit it. */
   attachCardMessage(actionId: string, messageId: string): boolean {
-    return this.store.attachCardMessage(actionId, messageId).ok;
+    const attached = this.store.attachCardMessage(actionId, messageId);
+    if (!attached.ok) {
+      return false;
+    }
+    if (attached.action.status === "expired") {
+      void this.renderExpired(attached.action);
+    }
+    return true;
   }
 
   /** Validates and stages a member timeout (or clear timeout when `durationMinutes` is `null`). */
