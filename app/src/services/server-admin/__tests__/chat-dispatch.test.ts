@@ -44,9 +44,10 @@ describe("postPendingAdminCards", () => {
     const service = fakeService();
     let nextId = 0;
     const channel = {
-      send: vi.fn(async (_payload: unknown) => ({
-        id: `msg-${(nextId += 1)}`,
-      })),
+      send: vi.fn(async (_payload: unknown) => {
+        nextId += 1;
+        return { id: `msg-${nextId}` };
+      }),
     };
 
     const posted = await postPendingAdminCards(
