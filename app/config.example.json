@@ -76,6 +76,28 @@
             "emptyChannelGraceSeconds": 60,
             "participationMode": "ambient",
             "energyThreshold": 0.012
+          },
+          "serverAdmin": {
+            "enabled": false,
+            "allowedUserIds": [],
+            "allowedRoleIds": [],
+            "allowGuildOwner": true,
+            "allowDiscordAdministrators": false,
+            "protectedRoleIds": [],
+            "protectedChannelIds": [],
+            "scopes": {
+              "memberModeration": false
+            },
+            "confirmation": {
+              "timeoutSeconds": 90,
+              "requireModalForHighRisk": true,
+              "allowOtherAuthorizedModToConfirm": false
+            },
+            "limits": {
+              "maxTimeoutMinutes": 40320,
+              "maxBulkDeleteCount": 50,
+              "maxPlanSteps": 10
+            }
           }
         }
       }

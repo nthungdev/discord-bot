@@ -1,3 +1,4 @@
+import type { GuildMember } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setToolRegistry, ToolRegistry } from "../../../../tools/registry";
 import type {
@@ -8,6 +9,7 @@ import {
   buildFunctionDeclarations,
   executeSingleToolCall,
   executeToolCalls,
+  toVoiceToolContext,
 } from "../tool-bridge";
 
 describe("ToolBridge", () => {
@@ -60,7 +62,10 @@ describe("ToolBridge", () => {
       mockContext,
     );
 
-    expect(mockExecute).toHaveBeenCalledWith({ limit: 10 }, mockContext);
+    expect(mockExecute).toHaveBeenCalledWith(
+      { limit: 10 },
+      expect.objectContaining({ botId: "bot-1", source: "voice" }),
+    );
     expect(response.id).toBe("call-1");
     expect(response.name).toBe("get_stats");
     expect(response.response.output).toEqual({ status: "success", count: 42 });
@@ -123,5 +128,48 @@ describe("ToolBridge", () => {
     expect(responses).toHaveLength(2);
     expect(responses[0].response.output).toEqual({ a: 1 });
     expect(responses[1].response.output).toEqual({ b: 2 });
+  });
+
+  describe("voice source isolation", () => {
+    it("pins source to voice and strips member and admin collector", () => {
+      const ctx = toVoiceToolContext({
+        botId: "bot-1",
+        source: "chat",
+        member: { id: "user-1" } as unknown as GuildMember,
+        pendingAdminActions: [],
+      });
+
+      expect(ctx.source).toBe("voice");
+      expect(ctx.member).toBeNull();
+      expect(ctx.pendingAdminActions).toBeUndefined();
+    });
+
+    it("passes a voice-sourced context to isAvailable and execute", async () => {
+      const isAvailable = vi.fn(
+        (context: ToolExecutionContext) => context.source !== "voice",
+      );
+      const execute = vi.fn();
+      registry.register({
+        name: "discord_admin_member_manage",
+        description: "Admin tool",
+        parameters: { type: "OBJECT", properties: {} },
+        isAvailable,
+        execute,
+      });
+
+      const response = await executeSingleToolCall(
+        { id: "call-v", name: "discord_admin_member_manage", args: {} },
+        { botId: "bot-1", source: "chat" },
+      );
+
+      expect(isAvailable).toHaveBeenCalledWith(
+        expect.objectContaining({ source: "voice" }),
+      );
+      expect(execute).not.toHaveBeenCalled();
+      expect(response.response.output).toEqual({
+        error:
+          "Tool 'discord_admin_member_manage' is not available in current context.",
+      });
+    });
   });
 });

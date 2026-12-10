@@ -3,6 +3,7 @@ export * from "./chat-capability";
 export * from "./matchmaking-capability";
 export * from "./moderation-capability";
 export * from "./role-capability";
+export * from "./server-admin-capability";
 export * from "./types";
 export * from "./valorant-capability";
 export * from "./voice-bouncer-capability";

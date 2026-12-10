@@ -25,6 +25,8 @@ namespace NodeJS {
     CONFIG_PATH?: string;
     GOOGLE_APPLICATION_CREDENTIALS?: string;
     ENABLE_POLICE_CAPABILITY?: string;
+    /** Set to "false" to disable server administration in every guild. */
+    ENABLE_SERVER_ADMIN_CAPABILITY?: string;
 
     // Directus Control Plane
     DIRECTUS_URL?: string;

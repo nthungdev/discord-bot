@@ -117,7 +117,7 @@ describe("COLLECTIONS schema invariants", () => {
     }
   });
 
-  it("should define bot_guild_configs with all 9 capability groups and required flattened columns", () => {
+  it("should define bot_guild_configs with all 10 capability groups and required flattened columns", () => {
     const guildConfigs = COLLECTIONS.find(
       (col) => col.collection === "bot_guild_configs",
     );
@@ -133,6 +133,7 @@ describe("COLLECTIONS schema invariants", () => {
       "group_matchmaking",
       "group_valorant",
       "group_voice_companion",
+      "group_server_admin",
       "group_guild_metadata",
     ];
 
@@ -246,6 +247,18 @@ describe("COLLECTIONS schema invariants", () => {
       "voice_companion_energy_threshold",
       "voice_companion_barge_in_sensitivity",
       "voice_companion_participation_mode",
+      // Server Admin
+      "server_admin_enabled",
+      "server_admin_allowed_user_ids",
+      "server_admin_allowed_role_ids",
+      "server_admin_allow_guild_owner",
+      "server_admin_allow_discord_admins",
+      "server_admin_protected_role_ids",
+      "server_admin_protected_channel_ids",
+      "server_admin_audit_channel_id",
+      "server_admin_scopes",
+      "server_admin_confirmation",
+      "server_admin_limits",
       // Guild Metadata
       "guild_emojis",
       "guild_members",
@@ -259,6 +272,18 @@ describe("COLLECTIONS schema invariants", () => {
     for (const legacyField of LEGACY_GUILD_CONFIG_FIELDS) {
       expect(actualFieldNames).not.toContain(legacyField);
     }
+  });
+
+  it("should default server_admin boolean columns to the owner-decided fail-closed values", () => {
+    const fields =
+      COLLECTIONS.find((col) => col.collection === "bot_guild_configs")
+        ?.fields ?? [];
+    const defaultOf = (name: string): unknown =>
+      fields.find((f) => f.field === name)?.schema?.default_value;
+
+    expect(defaultOf("server_admin_enabled")).toBe(false);
+    expect(defaultOf("server_admin_allow_guild_owner")).toBe(true);
+    expect(defaultOf("server_admin_allow_discord_admins")).toBe(false);
   });
 
   it("should include bot_system_config, bot_guild_configs, and bot_roast_presets in CACHE_INVALIDATION_FLOW_COLLECTIONS", () => {

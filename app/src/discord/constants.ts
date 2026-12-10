@@ -13,4 +13,5 @@ export enum DiscordCommand {
   Val = "val",
   Riot = "riot",
   Voice = "voice",
+  Admin = "admin",
 }

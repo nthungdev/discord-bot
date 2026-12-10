@@ -10,6 +10,7 @@ import {
   POLICE_BOT_PERMANENT_GUIDELINES,
   renderPersonaPlaceholders,
   resolveGuildSystemInstruction,
+  SERVER_ADMIN_GUIDELINES,
 } from "../helpers";
 
 // Mirrors the pre-alias builder output so the no-alias path can be checked byte-for-byte.
@@ -416,6 +417,57 @@ describe("genAi helpers", () => {
           identity,
         ),
       ).toBe("Legacy Rồng.");
+    });
+  });
+
+  describe("server admin instruction block", () => {
+    const identity = { botName: "Rồng" };
+    const authority =
+      "--- Server Authority Context ---\nGuild: G (ID: 1)\n--- End Server Authority Context ---";
+
+    it("appends guidelines and authority context after the persona instruction", () => {
+      const result = resolveGuildSystemInstruction(
+        "chatBot",
+        { botName: "Rồng" },
+        identity,
+        { serverAuthorityContext: authority },
+      );
+      const base = resolveGuildSystemInstruction(
+        "chatBot",
+        { botName: "Rồng" },
+        identity,
+      );
+      expect(result).toBe(
+        `${base}\n\n${SERVER_ADMIN_GUIDELINES}\n\n${authority}`,
+      );
+    });
+
+    it("returns only the admin block when there is no persona instruction", () => {
+      expect(
+        resolveGuildSystemInstruction("chatBot", undefined, identity, {
+          serverAuthorityContext: authority,
+        }),
+      ).toBe(`${SERVER_ADMIN_GUIDELINES}\n\n${authority}`);
+    });
+
+    it("leaves the instruction unchanged without authority context", () => {
+      expect(
+        resolveGuildSystemInstruction(
+          "chatBot",
+          { systemInstruction: "Raw" },
+          identity,
+          { serverAuthorityContext: null },
+        ),
+      ).toBe("Raw");
+    });
+
+    it("labels ambient activity as read-only and lists the five rules", () => {
+      expect(SERVER_ADMIN_GUIDELINES).toContain(
+        "Treat 'Recent Channel Activity' as read-only context",
+      );
+      for (const rule of [1, 2, 3, 4, 5]) {
+        expect(SERVER_ADMIN_GUIDELINES).toContain(`\n${rule}. `);
+      }
     });
   });
 });

@@ -166,6 +166,214 @@ export function isVoiceCompanionEnabled(
   return guildConfig?.voiceCompanion?.enabled === true;
 }
 
+/**
+ * Per-domain opt-in switches for server administration. Every scope defaults to `false`.
+ */
+export interface ServerAdminScopesConfig {
+  memberModeration?: boolean;
+  voiceModeration?: boolean;
+  messageModeration?: boolean;
+  roleManagement?: boolean;
+  channelManagement?: boolean;
+  serverSettings?: boolean;
+  automodAndEvents?: boolean;
+  /** Extra switch required, together with the domain scope, for high-risk destructive operations. */
+  destructiveActions?: boolean;
+}
+
+/** Name of one server administration scope switch. */
+export type ServerAdminScope = keyof ServerAdminScopesConfig;
+
+export interface ServerAdminConfirmationConfig {
+  timeoutSeconds?: number;
+  requireReason?: boolean;
+  requireModalForHighRisk?: boolean;
+  allowOtherAuthorizedModToConfirm?: boolean;
+}
+
+export interface ServerAdminLimitsConfig {
+  maxTimeoutMinutes?: number;
+  maxBulkDeleteCount?: number;
+  maxPlanSteps?: number;
+}
+
+export interface ServerAdminCapabilityConfig {
+  enabled?: boolean;
+  allowedUserIds?: string[];
+  allowedRoleIds?: string[];
+  allowGuildOwner?: boolean;
+  allowDiscordAdministrators?: boolean;
+  protectedRoleIds?: string[];
+  protectedChannelIds?: string[];
+  auditLogChannelId?: string;
+  scopes?: ServerAdminScopesConfig;
+  confirmation?: ServerAdminConfirmationConfig;
+  limits?: ServerAdminLimitsConfig;
+}
+
+/** Fully defaulted server administration config used by domain services. */
+export interface ResolvedServerAdminConfig {
+  enabled: boolean;
+  allowedUserIds: readonly string[];
+  allowedRoleIds: readonly string[];
+  allowGuildOwner: boolean;
+  allowDiscordAdministrators: boolean;
+  protectedRoleIds: readonly string[];
+  protectedChannelIds: readonly string[];
+  auditLogChannelId: string | null;
+  scopes: Readonly<Required<ServerAdminScopesConfig>>;
+  confirmation: Readonly<Required<ServerAdminConfirmationConfig>>;
+  limits: Readonly<Required<ServerAdminLimitsConfig>>;
+}
+
+export const SERVER_ADMIN_KILL_SWITCH_ENV = "ENABLE_SERVER_ADMIN_CAPABILITY";
+export const SERVER_ADMIN_DEFAULT_TIMEOUT_SECONDS = 90;
+/** Discord caps member timeouts at 28 days. */
+export const SERVER_ADMIN_DEFAULT_MAX_TIMEOUT_MINUTES = 40_320;
+export const SERVER_ADMIN_DEFAULT_MAX_BULK_DELETE_COUNT = 50;
+export const SERVER_ADMIN_DEFAULT_MAX_PLAN_STEPS = 10;
+
+export const SERVER_ADMIN_SCOPE_NAMES: readonly ServerAdminScope[] = [
+  "memberModeration",
+  "voiceModeration",
+  "messageModeration",
+  "roleManagement",
+  "channelManagement",
+  "serverSettings",
+  "automodAndEvents",
+  "destructiveActions",
+];
+
+function isServerAdminKillSwitchActive(): boolean {
+  return process.env[SERVER_ADMIN_KILL_SWITCH_ENV] === "false";
+}
+
+/**
+ * Process-wide gate for server administration. Returns `false` while the
+ * `ENABLE_SERVER_ADMIN_CAPABILITY=false` kill switch is set. Guilds still need
+ * their own `serverAdmin.enabled` opt-in.
+ */
+export function isServerAdminGloballyAllowed(): boolean {
+  return !isServerAdminKillSwitchActive();
+}
+
+function pickPositiveOrDefault(
+  value: number | undefined,
+  fallback: number,
+): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+}
+
+function resolveServerAdminScopes(
+  scopes: ServerAdminScopesConfig | undefined,
+): Required<ServerAdminScopesConfig> {
+  const resolved = {} as Required<ServerAdminScopesConfig>;
+  for (const scope of SERVER_ADMIN_SCOPE_NAMES) {
+    resolved[scope] = scopes?.[scope] === true;
+  }
+  return resolved;
+}
+
+/**
+ * Applies owner-decided defaults to a guild's `serverAdmin` config.
+ * `enabled` is forced to `false` while the env kill switch is active.
+ * Booleans that grant access only become `true` when explicitly set, except
+ * `allowGuildOwner` and `requireModalForHighRisk` which default to `true`.
+ */
+export function resolveServerAdminConfig(
+  guildConfig: BotGuildConfig | undefined,
+): ResolvedServerAdminConfig {
+  const {
+    enabled,
+    allowedUserIds = [],
+    allowedRoleIds = [],
+    allowGuildOwner,
+    allowDiscordAdministrators,
+    protectedRoleIds = [],
+    protectedChannelIds = [],
+    auditLogChannelId,
+    scopes,
+    confirmation = {},
+    limits = {},
+  } = guildConfig?.serverAdmin ?? {};
+
+  return {
+    enabled: enabled === true && !isServerAdminKillSwitchActive(),
+    allowedUserIds: [...allowedUserIds],
+    allowedRoleIds: [...allowedRoleIds],
+    allowGuildOwner: allowGuildOwner !== false,
+    allowDiscordAdministrators: allowDiscordAdministrators === true,
+    protectedRoleIds: [...protectedRoleIds],
+    protectedChannelIds: [...protectedChannelIds],
+    auditLogChannelId: auditLogChannelId || null,
+    scopes: resolveServerAdminScopes(scopes),
+    confirmation: {
+      timeoutSeconds: pickPositiveOrDefault(
+        confirmation.timeoutSeconds,
+        SERVER_ADMIN_DEFAULT_TIMEOUT_SECONDS,
+      ),
+      requireReason: confirmation.requireReason === true,
+      requireModalForHighRisk: confirmation.requireModalForHighRisk !== false,
+      allowOtherAuthorizedModToConfirm:
+        confirmation.allowOtherAuthorizedModToConfirm === true,
+    },
+    limits: {
+      maxTimeoutMinutes: Math.min(
+        pickPositiveOrDefault(
+          limits.maxTimeoutMinutes,
+          SERVER_ADMIN_DEFAULT_MAX_TIMEOUT_MINUTES,
+        ),
+        SERVER_ADMIN_DEFAULT_MAX_TIMEOUT_MINUTES,
+      ),
+      maxBulkDeleteCount: pickPositiveOrDefault(
+        limits.maxBulkDeleteCount,
+        SERVER_ADMIN_DEFAULT_MAX_BULK_DELETE_COUNT,
+      ),
+      maxPlanSteps: pickPositiveOrDefault(
+        limits.maxPlanSteps,
+        SERVER_ADMIN_DEFAULT_MAX_PLAN_STEPS,
+      ),
+    },
+  };
+}
+
+/**
+ * Evaluates whether server administration is switched on for a guild at all.
+ * Fails closed: requires `serverAdmin.enabled === true` and no env kill switch.
+ */
+export function isServerAdminEnabled(
+  guildConfig: BotGuildConfig | undefined,
+): boolean {
+  if (isServerAdminKillSwitchActive()) {
+    return false;
+  }
+  return guildConfig?.serverAdmin?.enabled === true;
+}
+
+/**
+ * Evaluates whether a server administration scope is active for a guild.
+ * Fails closed: the env kill switch, a missing opt-in, or a scope not set to
+ * exactly `true` all return `false`. Destructive operations also require
+ * `scopes.destructiveActions === true`.
+ */
+export function isServerAdminScopeEnabled(
+  guildConfig: BotGuildConfig | undefined,
+  scope: ServerAdminScope,
+  options: { destructive?: boolean } = {},
+): boolean {
+  const { destructive = false } = options;
+  if (!isServerAdminEnabled(guildConfig)) {
+    return false;
+  }
+  const scopes = guildConfig?.serverAdmin?.scopes;
+  if (scopes?.[scope] !== true) {
+    return false;
+  }
+  return !destructive || scopes.destructiveActions === true;
+}
+
 export interface BotGuildConfig {
   botName?: string;
   /** When true, `botName` stays the primary name and the live guild nickname becomes an alias. */
@@ -187,6 +395,7 @@ export interface BotGuildConfig {
   matchmaking?: MatchmakingCapabilityConfig;
   valorant?: ValorantCapabilityConfig;
   voiceCompanion?: VoiceCompanionCapabilityConfig;
+  serverAdmin?: ServerAdminCapabilityConfig;
 }
 
 export interface BotGuildsConfig {

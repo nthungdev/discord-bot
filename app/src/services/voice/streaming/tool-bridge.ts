@@ -25,12 +25,28 @@ export function buildFunctionDeclarations(
 }
 
 /**
+ * Pins a tool context to the voice source. Speakers are identified from audio,
+ * so voice never carries a verified requester member or an admin collector.
+ */
+export function toVoiceToolContext(
+  context: ToolExecutionContext,
+): ToolExecutionContext {
+  return {
+    ...context,
+    source: "voice",
+    member: null,
+    pendingAdminActions: undefined,
+  };
+}
+
+/**
  * Executes a single function call emitted by the Gemini Live session.
  */
 export async function executeSingleToolCall(
   call: LiveFunctionCall,
-  context: ToolExecutionContext,
+  rawContext: ToolExecutionContext,
 ): Promise<LiveFunctionResponse> {
+  const context = toVoiceToolContext(rawContext);
   const registry = getToolRegistry();
   const tool = registry.getTool(call.name);
 

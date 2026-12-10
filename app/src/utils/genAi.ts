@@ -1,7 +1,10 @@
 import type { Guild } from "discord.js";
 import { Config, ConfigParameter } from "../config";
 import type { GuildMembersConfigMember } from "../config/types";
-import { replaceWithUserMentions } from "../discord/helpers";
+import {
+  replaceKnownUserIdsWithMentions,
+  replaceWithUserMentions,
+} from "../discord/helpers";
 import { createGenAi, type GenAi, type GenAiConfig } from "../genAi";
 import type { AiPrompt, DiscordUser } from "../types";
 import { getEmojiMap, replaceEmojis } from "./emoji";
@@ -159,6 +162,7 @@ export const generateChatMessageWithGenAi = async (
   prompt: AiPrompt,
   users: DiscordUser[],
   guild?: Guild | null,
+  knownUserIds?: ReadonlySet<string>,
 ) => {
   await genAi.init();
 
@@ -174,7 +178,11 @@ export const generateChatMessageWithGenAi = async (
   const { content, data } = await genAi.generate(prompt);
 
   // replace @<username> in message with @<user id>
-  const contentWithMentions = replaceWithUserMentions(content, users);
+  const contentWithUserHandles = replaceWithUserMentions(content, users);
+  const contentWithMentions = replaceKnownUserIdsWithMentions(
+    contentWithUserHandles,
+    knownUserIds,
+  );
 
   let finalContent = contentWithMentions;
   if (guild) {

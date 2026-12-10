@@ -13,12 +13,17 @@ import {
   type VoiceState,
 } from "discord.js";
 import { Config, ConfigParameter } from "../config";
+import {
+  isServerAdminEnabled,
+  isServerAdminGloballyAllowed,
+} from "../config/types";
 import { getMetricsService } from "../services/metrics";
 import type { BotLifecycleStatus, JoinedGuildDetail } from "../shared";
 import { ChatCapability } from "./chat-capability";
 import { MatchmakingCapability } from "./matchmaking-capability";
 import { ModerationCapability } from "./moderation-capability";
 import { RoleCapability } from "./role-capability";
+import { ServerAdminCapability } from "./server-admin-capability";
 import type { IBotCapability } from "./types";
 import { ValorantCapability } from "./valorant-capability";
 import { VoiceBouncerCapability } from "./voice-bouncer-capability";
@@ -76,6 +81,15 @@ export class DiscordBotEngine {
     }
 
     this.registerCapability(new RoleCapability());
+
+    if (isServerAdminGloballyAllowed()) {
+      this.registerCapability(new ServerAdminCapability());
+    } else {
+      console.info(
+        "[DiscordBotEngine] Server admin capability is turned off by ENABLE_SERVER_ADMIN_CAPABILITY=false.",
+      );
+    }
+
     this.registerCapability(new ChatCapability());
     this.registerCapability(new VoiceBouncerCapability());
     this.registerCapability(new MatchmakingCapability());
@@ -213,6 +227,7 @@ export class DiscordBotEngine {
         let isMatchmakingEnabled = false;
         let isValorantEnabled = true;
         let isVoiceCompanionEnabled = false;
+        let isServerAdminActive = false;
         try {
           const botsConfig = Config.getInstance().getConfigValue(
             ConfigParameter.bots,
@@ -231,23 +246,22 @@ export class DiscordBotEngine {
           isVoiceCompanionEnabled = guildList.some(
             (g) => g.voiceCompanion?.enabled === true,
           );
+          isServerAdminActive = guildList.some((g) => isServerAdminEnabled(g));
         } catch {
           // Ignore uninitialized config in unit tests
         }
 
+        const enabledById: Record<string, boolean> = {
+          "voice-bouncer": isVoiceBouncerEnabled,
+          matchmaking: isMatchmakingEnabled,
+          moderation: process.env.ENABLE_POLICE_CAPABILITY === "true",
+          valorant: isValorantEnabled,
+          "voice-companion": isVoiceCompanionEnabled,
+          "server-admin": isServerAdminActive,
+        };
+
         return this.capabilities.map((cap) => {
-          let isEnabled = true;
-          if (cap.id === "voice-bouncer") {
-            isEnabled = isVoiceBouncerEnabled;
-          } else if (cap.id === "matchmaking") {
-            isEnabled = isMatchmakingEnabled;
-          } else if (cap.id === "moderation") {
-            isEnabled = process.env.ENABLE_POLICE_CAPABILITY === "true";
-          } else if (cap.id === "valorant") {
-            isEnabled = isValorantEnabled;
-          } else if (cap.id === "voice-companion") {
-            isEnabled = isVoiceCompanionEnabled;
-          }
+          const isEnabled = enabledById[cap.id] ?? true;
           return {
             id: cap.id,
             name: cap.name,
