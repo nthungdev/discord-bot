@@ -9,6 +9,8 @@ import { normalizeUserId, resolveOperatorAccess } from "./access";
 
 export const AUDIT_LOG_DEFAULT_LIMIT = 10;
 export const AUDIT_LOG_MAX_LIMIT = 25;
+const DISCORD_WEBHOOK_URL =
+  /https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+/gi;
 
 /** Audit log event names the model may filter by. */
 export const AUDIT_LOG_TYPE_NAMES = [
@@ -102,7 +104,9 @@ export function toCompactAuditLogEntry(
     executorTag: entry.executor?.tag ?? null,
     targetId: entry.targetId ?? null,
     targetType: String(entry.targetType),
-    reason: entry.reason ?? null,
+    reason:
+      entry.reason?.replace(DISCORD_WEBHOOK_URL, "[webhook URL removed]") ??
+      null,
     createdAt: entry.createdAt.toISOString(),
   };
 }
@@ -132,12 +136,18 @@ function parseAuditLogArgs(args: GetAuditLogsArgs): AuditLogQuery | string {
 }
 
 function isAuditLogToolAvailable(ctx: ToolExecutionContext): boolean {
-  return resolveOperatorAccess(ctx) !== null && botCanViewAuditLog(ctx.guild);
+  const access = resolveOperatorAccess(ctx);
+  return Boolean(
+    access?.config.auditLogChannelId &&
+      access.config.auditLogChannelId === ctx.channel?.id &&
+      botCanViewAuditLog(ctx.guild),
+  );
 }
 
 /**
  * Read tool for authorized operators: recent guild audit log entries with
- * optional event type and executor filters. Requires the bot's `ViewAuditLog`.
+ * optional event type and executor filters. Replies stay in the configured
+ * audit channel. Requires the bot's `ViewAuditLog`.
  */
 export const discordGetAuditLogsTool: ToolDefinition<
   GetAuditLogsArgs,
@@ -170,7 +180,7 @@ export const discordGetAuditLogsTool: ToolDefinition<
     if (!(isAuditLogToolAvailable(ctx) && ctx.guild)) {
       return {
         error:
-          "Audit logs are only available to authorized server admin operators when the bot has View Audit Log.",
+          "Audit logs are only available to authorized operators in the configured audit channel when the bot has View Audit Log.",
       };
     }
     const query = parseAuditLogArgs(args ?? {});

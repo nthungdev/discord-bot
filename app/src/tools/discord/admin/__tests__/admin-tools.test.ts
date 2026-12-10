@@ -39,6 +39,7 @@ function guildConfigWith(
 const ENABLED: ServerAdminCapabilityConfig = {
   enabled: true,
   allowedRoleIds: [MOD_ROLE],
+  auditLogChannelId: "channel-1",
   scopes: { memberModeration: true },
 };
 
@@ -276,6 +277,13 @@ describe("admin tool availability matrix", () => {
     expect(await tools.auditLogs.isAvailable?.(ctx)).toBe(false);
   });
 
+  it("hides audit logs without a configured audit channel", async () => {
+    const { ctx } = use({
+      serverAdmin: { ...ENABLED, auditLogChannelId: undefined },
+    });
+    expect(await tools.auditLogs.isAvailable?.(ctx)).toBe(false);
+  });
+
   it("allows the guild owner by default", async () => {
     const { ctx } = use({ memberId: OWNER_ID, roleIds: [] });
     expect(await tools.memberManage.isAvailable?.(ctx)).toBe(true);
@@ -315,7 +323,7 @@ describe("discord_get_audit_logs", () => {
       targetType: "Webhook",
       target: { token: "secret-webhook-token" },
       changes: [{ key: "token", new: "secret-webhook-token" }],
-      reason: "setup",
+      reason: "setup https://discord.com/api/webhooks/123/secret-webhook-token",
       createdAt: new Date("2026-12-01T00:00:00Z"),
     };
   }
@@ -344,12 +352,23 @@ describe("discord_get_audit_logs", () => {
           executorTag: "mod#0001",
           targetId: "webhook-1",
           targetType: "Webhook",
-          reason: "setup",
+          reason: "setup [webhook URL removed]",
           createdAt: "2026-12-01T00:00:00.000Z",
         },
       ],
     });
     expect(JSON.stringify(result)).not.toContain("secret-webhook-token");
+  });
+
+  it("refuses to fetch audit logs from a different channel", async () => {
+    const { ctx, guild } = use({
+      serverAdmin: { ...ENABLED, auditLogChannelId: "audit-channel" },
+    });
+    expect(await discordGetAuditLogsTool.isAvailable?.(ctx)).toBe(false);
+    expect(await discordGetAuditLogsTool.execute({}, ctx)).toHaveProperty(
+      "error",
+    );
+    expect(guild.fetchAuditLogs).not.toHaveBeenCalled();
   });
 
   it("rejects unknown types and refuses unauthorized callers", async () => {
