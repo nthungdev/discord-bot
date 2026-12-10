@@ -145,6 +145,32 @@ export const replaceWithUserMentions = (
   return unwrapMentionBackticks(processed);
 };
 
+/**
+ * Replaces known bare Discord user IDs with interactive user mentions.
+ * Existing Discord mention syntax and longer numeric values are left unchanged.
+ */
+export const replaceKnownUserIdsWithMentions = (
+  message: string,
+  userIds?: ReadonlySet<string>,
+): string => {
+  if (!(message && userIds) || userIds.size === 0) {
+    return message;
+  }
+
+  let processed = message;
+  for (const userId of userIds) {
+    if (!/^\d+$/.test(userId)) {
+      continue;
+    }
+    const regex = new RegExp(
+      `(?<![\\w<@])${escapeRegex(userId)}(?!\\w|>)`,
+      "g",
+    );
+    processed = processed.replace(regex, userMention(userId));
+  }
+  return unwrapMentionBackticks(processed);
+};
+
 export const parseCommands = async () => {
   const commands = [];
   // Grab all the command folders from the commands directory

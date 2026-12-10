@@ -189,7 +189,19 @@ export const discordGetAuditLogsTool: ToolDefinition<
     }
     try {
       const logs = await ctx.guild.fetchAuditLogs(query);
-      return { entries: logs.entries.map(toCompactAuditLogEntry) };
+      const entries = logs.entries.map(toCompactAuditLogEntry);
+      if (!ctx.auditLogUserIds) {
+        ctx.auditLogUserIds = new Set();
+      }
+      for (const entry of entries) {
+        if (entry.executorId) {
+          ctx.auditLogUserIds.add(entry.executorId);
+        }
+        if (entry.targetType === "User" && entry.targetId) {
+          ctx.auditLogUserIds.add(entry.targetId);
+        }
+      }
+      return { entries };
     } catch {
       return { error: "Failed to fetch audit logs from Discord." };
     }

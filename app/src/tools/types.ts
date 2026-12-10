@@ -31,6 +31,8 @@ export interface ToolExecutionContext {
    * into it; the entry point posts one confirmation card per action afterwards.
    */
   pendingAdminActions?: PendingAdminAction[];
+  /** User IDs returned by audit logs during this request, for reply formatting. */
+  auditLogUserIds?: Set<string>;
 }
 
 export type ToolParameterType =

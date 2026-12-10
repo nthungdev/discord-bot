@@ -543,6 +543,7 @@ export async function executeChatBotGeneration(
     prompt,
     buildGuildMemberInfoList(message),
     message.guild,
+    prompt.toolContext?.auditLogUserIds,
   );
   return content;
 }

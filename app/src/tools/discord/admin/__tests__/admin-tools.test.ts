@@ -344,6 +344,7 @@ describe("discord_get_audit_logs", () => {
       user: MOD_ID,
       limit: 25,
     });
+    expect(ctx.auditLogUserIds).toEqual(new Set([MOD_ID]));
     expect(result).toEqual({
       entries: [
         {

@@ -15,6 +15,30 @@ describe("discord helpers", () => {
       expect(result).toBe("Hello <@111> and <@222>!");
     });
 
+    describe("replaceKnownUserIdsWithMentions", () => {
+      it("should replace bare audit-log user IDs with Discord mentions", async () => {
+        const { replaceKnownUserIdsWithMentions } = await import("../helpers");
+        const result = replaceKnownUserIdsWithMentions(
+          "The timeout was applied to 1544528910778241124.",
+          new Set(["1544528910778241124"]),
+        );
+        expect(result).toBe(
+          "The timeout was applied to <@1544528910778241124>.",
+        );
+      });
+
+      it("should preserve existing mentions and unrelated numeric values", async () => {
+        const { replaceKnownUserIdsWithMentions } = await import("../helpers");
+        const result = replaceKnownUserIdsWithMentions(
+          "Channel 1580386522270535700 contains <@1544528910778241124>. The user ID 1544528910778241124 is listed.",
+          new Set(["1544528910778241124"]),
+        );
+        expect(result).toBe(
+          "Channel 1580386522270535700 contains <@1544528910778241124>. The user ID <@1544528910778241124> is listed.",
+        );
+      });
+    });
+
     it("should be case-insensitive when matching usernames", () => {
       const message = "Hello @Alice!";
       const result = replaceWithUserMentions(message, serverMembers);
