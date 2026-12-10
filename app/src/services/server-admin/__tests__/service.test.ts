@@ -648,6 +648,7 @@ describe("ServerAdminService", () => {
         createResponder(),
       );
       expect(h.gateway.sendMessage).toHaveBeenCalledWith(
+        guild.id,
         "audit-1",
         expect.objectContaining({ allowedMentions: { parse: [] } }),
       );

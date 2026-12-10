@@ -110,7 +110,11 @@ export interface ServerAdminDiscordGateway {
     messageId: string,
     payload: MessageEditOptions,
   ): Promise<void>;
-  sendMessage(channelId: string, payload: MessageCreateOptions): Promise<void>;
+  sendMessage(
+    guildId: string,
+    channelId: string,
+    payload: MessageCreateOptions,
+  ): Promise<void>;
 }
 
 /**
@@ -746,7 +750,7 @@ export class ServerAdminService {
       return;
     }
     try {
-      await this.gateway.sendMessage(config.auditLogChannelId, {
+      await this.gateway.sendMessage(action.guildId, config.auditLogChannelId, {
         embeds: [buildAuditLogEmbed(action)],
         allowedMentions: { parse: [] },
       });
@@ -830,8 +834,9 @@ export function createDiscordServerAdminGateway(
         await channel.messages.edit(messageId, payload);
       }
     },
-    async sendMessage(channelId, payload) {
-      const channel = await client.channels.fetch(channelId);
+    async sendMessage(guildId, channelId, payload) {
+      const guild = await resolveGuild(guildId);
+      const channel = await guild.channels.fetch(channelId);
       if (channel?.isSendable()) {
         await channel.send(payload);
       }
