@@ -232,6 +232,7 @@ Set `DIRECTUS_URL`, `DIRECTUS_BOT_TOKEN`, `USE_CONFIG_FILE=false`, and `MEMORY_S
 - [System Architecture & Multi-Server Connection](docs/system-architecture-design.md)
 - [Bot Engine Architecture & Extension Guide](docs/bot-architecture-design.md)
 - [Directus Control Plane Architecture & Setup Guide](docs/directus-control-plane.md)
+- [Server admin configuration and commands](docs/server-admin.md)
 - [Production Docker Deployment Guide](docs/production-deployment-guide.md)
 - [System Management Web App Design](docs/web-app-management-design.md)
 - [Smart Reply & Addressee Intent Design](docs/smart-reply-design.md)
