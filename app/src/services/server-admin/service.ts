@@ -234,6 +234,31 @@ const SAFE_DISCORD_ERRORS: Readonly<Record<number, string>> = {
   50035: "Discord rejected the request as invalid.",
 };
 
+function discordErrorCode(error: unknown): number | null {
+  if (error instanceof DiscordAPIError) {
+    const code =
+      typeof error.code === "number" ? error.code : Number(error.code);
+    return Number.isFinite(code) ? code : null;
+  }
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  const code = "code" in error ? error.code : undefined;
+  const numericCode =
+    typeof code === "number"
+      ? code
+      : typeof code === "string"
+        ? Number(code)
+        : null;
+  return numericCode !== null && Number.isFinite(numericCode)
+    ? numericCode
+    : null;
+}
+
+function isUnknownMemberDiscordError(error: unknown): boolean {
+  return discordErrorCode(error) === 10007;
+}
+
 /** Maps an execution error to a message that is safe to show in Discord. */
 export function describeExecutionError(error: unknown): string {
   if (error instanceof DiscordAPIError) {
@@ -311,6 +336,9 @@ export class ServerAdminService {
     this.store = new PendingAdminActionStore({
       ...options.storeOptions,
       onExpired: (action) => {
+        void this.renderExpired(action);
+      },
+      onExecutingTimedOut: (action) => {
         void this.renderExpired(action);
       },
     });
@@ -823,16 +851,22 @@ export function createDiscordServerAdminGateway(
       try {
         const guild = await resolveGuild(guildId);
         return await guild.members.fetch(userId);
-      } catch {
-        return null;
+      } catch (error) {
+        if (isUnknownMemberDiscordError(error)) {
+          return null;
+        }
+        throw error;
       }
     },
     async fetchBotMember(guildId) {
       try {
         const guild = await resolveGuild(guildId);
         return guild.members.me ?? (await guild.members.fetchMe());
-      } catch {
-        return null;
+      } catch (error) {
+        if (isUnknownMemberDiscordError(error)) {
+          return null;
+        }
+        throw error;
       }
     },
     async editMessage(channelId, messageId, payload) {

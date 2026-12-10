@@ -11,6 +11,8 @@ export const PENDING_ACTION_ID_BYTES = 16;
 export const DEFAULT_SWEEP_INTERVAL_MS = 15_000;
 /** How long finished actions stay readable so late clicks get a clear answer. */
 export const DEFAULT_TERMINAL_RETENTION_MS = 10 * 60_000;
+/** How long an action may remain in the `executing` state before it is failed. */
+export const DEFAULT_EXECUTING_TIMEOUT_MS = 60_000;
 const MS_PER_SECOND = 1000;
 
 export type PendingStoreFailureCode =
@@ -37,8 +39,11 @@ export interface PendingAdminActionStoreOptions {
   /** Periodic sweep interval. `0` disables the timer (call `sweep()` manually). */
   sweepIntervalMs?: number;
   terminalRetentionMs?: number;
+  executingTimeoutMs?: number;
   /** Called once for each pending action that moves to `expired`, by sweep or lazily on access. */
   onExpired?: (action: PendingAdminAction) => void;
+  /** Called once when a stuck executing action moves to `failed`. */
+  onExecutingTimedOut?: (action: PendingAdminAction) => void;
 }
 
 export interface MarkResultInput {
@@ -102,7 +107,9 @@ export class PendingAdminActionStore {
   private readonly now: () => number;
   private readonly generateId: () => string;
   private readonly terminalRetentionMs: number;
+  private readonly executingTimeoutMs: number;
   private readonly onExpired?: (action: PendingAdminAction) => void;
+  private readonly onExecutingTimedOut?: (action: PendingAdminAction) => void;
   private sweepTimer: NodeJS.Timeout | null = null;
 
   constructor(options: PendingAdminActionStoreOptions = {}) {
@@ -111,12 +118,16 @@ export class PendingAdminActionStore {
       generateId = generatePendingActionId,
       sweepIntervalMs = DEFAULT_SWEEP_INTERVAL_MS,
       terminalRetentionMs = DEFAULT_TERMINAL_RETENTION_MS,
+      executingTimeoutMs = DEFAULT_EXECUTING_TIMEOUT_MS,
       onExpired,
+      onExecutingTimedOut,
     } = options;
     this.now = now;
     this.generateId = generateId;
     this.terminalRetentionMs = terminalRetentionMs;
+    this.executingTimeoutMs = executingTimeoutMs;
     this.onExpired = onExpired;
+    this.onExecutingTimedOut = onExecutingTimedOut;
     if (sweepIntervalMs > 0) {
       this.sweepTimer = setInterval(() => this.sweep(), sweepIntervalMs);
       this.sweepTimer.unref();
@@ -223,6 +234,17 @@ export class PendingAdminActionStore {
     for (const [id, action] of this.actions) {
       if (this.expireIfDue(action)) {
         expiredCount += 1;
+        continue;
+      }
+      if (
+        action.status === "executing" &&
+        action.resolvedAt !== undefined &&
+        now - action.resolvedAt >= this.executingTimeoutMs
+      ) {
+        action.status = "failed";
+        action.resolvedAt = now;
+        action.resultMessage = "Admin action execution timed out.";
+        this.onExecutingTimedOut?.(snapshot(action));
         continue;
       }
       if (this.isPastRetention(action, now)) {

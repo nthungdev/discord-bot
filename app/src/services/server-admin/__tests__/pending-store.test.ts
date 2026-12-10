@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_EXECUTING_TIMEOUT_MS,
   DEFAULT_TERMINAL_RETENTION_MS,
   generatePendingActionId,
   PendingAdminActionStore,
@@ -214,13 +215,28 @@ describe("PendingAdminActionStore", () => {
     expect(store.size).toBe(0);
   });
 
-  it("sweep never deletes executing actions", () => {
+  it("fails stuck executing actions instead of leaving them indefinitely", () => {
     const { store, clock } = track(createStore());
     const { id } = store.create(newAction(), TTL_SECONDS);
     store.acquire(id);
     clock.now += DEFAULT_TERMINAL_RETENTION_MS * 2;
     store.sweep();
+    expect(store.get(id)?.status).toBe("failed");
+  });
+
+  it("moves a stuck executing action to failed after the deadline", () => {
+    const { store, clock } = track(createStore());
+    const { id } = store.create(newAction(), TTL_SECONDS);
+    store.acquire(id);
+    clock.now += DEFAULT_EXECUTING_TIMEOUT_MS - 1;
+    store.sweep();
     expect(store.get(id)?.status).toBe("executing");
+    clock.now += 1;
+    store.sweep();
+    expect(store.get(id)?.status).toBe("failed");
+    expect(store.get(id)?.resultMessage).toBe(
+      "Admin action execution timed out.",
+    );
   });
 
   it("runs the periodic sweep on a timer and dispose clears it", () => {
