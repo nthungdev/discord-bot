@@ -64,6 +64,22 @@ describe("discord_list_roles", () => {
     ]);
   });
 
+  it("should prefer Discord's own counts over the partial member cache", async () => {
+    const guild = {
+      roles: {
+        ...mockGuild.roles,
+        fetchMemberCounts: vi.fn().mockResolvedValue(new Map([["role-2", 40]])),
+      },
+    } as unknown as ToolExecutionContext["guild"];
+
+    const result = await discordListRolesTool.execute(
+      {},
+      { botId: "bot-1", guild },
+    );
+
+    expect(result.roles.map((role) => role.memberCount)).toEqual([40, 5]);
+  });
+
   it("should throw error if guild context is missing", async () => {
     await expect(
       discordListRolesTool.execute({}, { botId: "bot-1" }),

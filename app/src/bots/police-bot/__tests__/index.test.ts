@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  createMockGuild,
+  createMockMessage,
+} from "../../../../tests/fixtures/discord";
 import PoliceBot from ".././index";
 
 vi.mock("discord.js", async () => {
@@ -71,5 +75,29 @@ describe("PoliceBot", () => {
       // @ts-expect-error testing private method
       await policeBot.analyzeMessageContent("Chào mọi người nhé");
     expect(violations).toEqual([]);
+  });
+
+  it("should moderate a violation from an uncached member without fetching members", async () => {
+    const policeBot = new PoliceBot(botConfig);
+    vi.spyOn(
+      policeBot as unknown as {
+        generateViolationComment: () => Promise<string>;
+      },
+      "generateViolationComment",
+    ).mockResolvedValue("Behave.");
+    const fetch = vi.fn();
+    const message = createMockMessage({
+      content: "stop saying nigger",
+      guild: createMockGuild({ members: { cache: new Map(), fetch } }),
+    });
+
+    // @ts-expect-error testing protected method
+    await policeBot.handleNewMessage(message);
+
+    expect(message.delete).toHaveBeenCalled();
+    expect(message.reply).toHaveBeenCalledWith(
+      expect.stringContaining("<@user-123>"),
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

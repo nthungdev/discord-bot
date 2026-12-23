@@ -1,4 +1,5 @@
-import type { GuildMember } from "discord.js";
+import type { Guild, GuildMember } from "discord.js";
+import { MAX_CACHED_MEMBERS_PER_GUILD } from "../../discord/client-options";
 import type { ToolDefinition } from "../types";
 
 export interface GetMemberInfoArgs {
@@ -54,6 +55,19 @@ function toMemberList(result: any): any[] {
   return [result];
 }
 
+/**
+ * Fetches every member, but only in guilds that fit in the member cache.
+ * Larger guilds rely on Discord's name search alone.
+ */
+async function fetchAllMembersIfSmall(guild: Guild): Promise<GuildMember[]> {
+  if (guild.memberCount > MAX_CACHED_MEMBERS_PER_GUILD) return [];
+  try {
+    return toMemberList(await guild.members.fetch());
+  } catch {
+    return [];
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function searchMembersByQuery(
   guild: any,
@@ -78,13 +92,8 @@ async function searchAllGuildMembers(
   guild: any,
   cleanQuery: string,
 ): Promise<any> {
-  try {
-    const allMembers = await guild.members.fetch();
-    const list = toMemberList(allMembers);
-    return list.find((m) => matchesMemberQuery(m, cleanQuery)) ?? null;
-  } catch {
-    return null;
-  }
+  const list = await fetchAllMembersIfSmall(guild);
+  return list.find((m) => matchesMemberQuery(m, cleanQuery)) ?? null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -282,12 +291,8 @@ export const discordSearchMembersTool: ToolDefinition<
 
     // 3. Fallback to full fetch if still empty
     if (matches.size === 0) {
-      try {
-        const all = await ctx.guild.members.fetch();
-        appendMatchingMembers(all, cleanQuery, limit, matches);
-      } catch {
-        // Ignore
-      }
+      const all = await fetchAllMembersIfSmall(ctx.guild);
+      appendMatchingMembers(all, cleanQuery, limit, matches);
     }
 
     const members = Array.from(matches.values())

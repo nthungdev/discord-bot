@@ -109,7 +109,32 @@ describe("chatbot feature slice", () => {
       actions.clearUserBatch({ channelId: "channel-1", userId: "user-1" }),
     );
 
-    expect(nextState.userMessageBatches["channel-1"]["user-1"]).toBeUndefined();
+    expect(nextState.userMessageBatches).toEqual({});
+  });
+
+  it("should drop only user sessions older than the given timestamp", () => {
+    let state = reducer(
+      undefined,
+      actions.recordUserActivity({
+        channelId: "channel-1",
+        userId: "old",
+        timestamp: 100,
+      }),
+    );
+    for (const channelId of ["channel-1", "channel-2"]) {
+      state = reducer(
+        state,
+        actions.recordUserActivity({
+          channelId,
+          userId: "recent",
+          timestamp: channelId === "channel-1" ? 200 : 100,
+        }),
+      );
+    }
+
+    state = reducer(state, actions.pruneUserSessions({ before: 200 }));
+
+    expect(state.activeUserSessions).toEqual({ "channel-1": { recent: 200 } });
   });
 
   it("should clear all batches in a channel", () => {

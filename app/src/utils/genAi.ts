@@ -5,6 +5,7 @@ import {
   replaceKnownUserIdsWithMentions,
   replaceWithUserMentions,
 } from "../discord/helpers";
+import { lookUpMentionedUsers } from "../discord/members";
 import { createGenAi, type GenAi, type GenAiConfig } from "../genAi";
 import type { AiPrompt, DiscordUser } from "../types";
 import { getEmojiMap, replaceEmojis } from "./emoji";
@@ -178,7 +179,15 @@ export const generateChatMessageWithGenAi = async (
   const { content, data } = await genAi.generate(prompt);
 
   // replace @<username> in message with @<user id>
-  const contentWithUserHandles = replaceWithUserMentions(content, users);
+  // An empty user list means the caller does not want names turned into mentions.
+  const uncachedUsers =
+    guild && users.length > 0
+      ? await lookUpMentionedUsers(guild, content, users)
+      : [];
+  const contentWithUserHandles = replaceWithUserMentions(content, [
+    ...users,
+    ...uncachedUsers,
+  ]);
   const contentWithMentions = replaceKnownUserIdsWithMentions(
     contentWithUserHandles,
     knownUserIds,

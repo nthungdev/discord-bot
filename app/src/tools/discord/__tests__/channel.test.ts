@@ -164,6 +164,29 @@ describe("Discord Channel Tools", () => {
       });
     });
 
+    it.each([
+      { memberCount: 2, fetches: 1, isPartial: false },
+      { memberCount: 50_000, fetches: 0, isPartial: true },
+    ])(
+      "should load uncached members only in small guilds ($memberCount members)",
+      async ({ memberCount, fetches, isPartial }) => {
+        const fetch = vi.fn().mockResolvedValue(new Map());
+        const guild = {
+          memberCount,
+          channels: { fetch: vi.fn().mockResolvedValue(channelWithMembers) },
+          members: { cache: new Map(), fetch },
+        } as unknown as ToolExecutionContext["guild"];
+
+        const result = await discordGetChannelMembersTool.execute(
+          {},
+          { ...memberContext, guild },
+        );
+
+        expect(fetch).toHaveBeenCalledTimes(fetches);
+        expect(result.isPartial).toBe(isPartial);
+      },
+    );
+
     it("should filter for bots only when botsOnly is true", async () => {
       const result = await discordGetChannelMembersTool.execute(
         { botsOnly: true },

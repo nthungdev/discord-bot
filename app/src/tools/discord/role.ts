@@ -1,4 +1,17 @@
+import type { Guild } from "discord.js";
 import type { ToolDefinition } from "../types";
+
+/** Counts members per role on Discord's side, because the member cache is partial. */
+async function fetchRoleMemberCounts(
+  guild: Guild,
+): Promise<ReadonlyMap<string, number> | null> {
+  try {
+    return await guild.roles.fetchMemberCounts();
+  } catch (error) {
+    console.warn("[ListRoles] Could not fetch role member counts", error);
+    return null;
+  }
+}
 
 export const discordListRolesTool: ToolDefinition<
   Record<string, never>,
@@ -27,6 +40,7 @@ export const discordListRolesTool: ToolDefinition<
     }
 
     const roles = await ctx.guild.roles.fetch();
+    const memberCounts = await fetchRoleMemberCounts(ctx.guild);
     return {
       roles: roles
         .filter((r) => r.name !== "@everyone")
@@ -35,7 +49,7 @@ export const discordListRolesTool: ToolDefinition<
           name: r.name,
           color: r.hexColor,
           position: r.position,
-          memberCount: r.members.size,
+          memberCount: memberCounts?.get(r.id) ?? r.members.size,
           mentionable: r.mentionable,
         }))
         .sort((a, b) => b.position - a.position),

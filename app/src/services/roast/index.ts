@@ -8,9 +8,12 @@ import {
   type MessageMentionOptions,
 } from "discord.js";
 import type { BotGuildConfig } from "../../config/types";
+import {
+  getCachedDiscordUsers,
+  resolveGuildMember,
+} from "../../discord/members";
 import type { IRoastPresetRepository } from "../../domain/repositories/roast-preset.repository";
 import { roastPresetRepository } from "../../infrastructure/repositories";
-import type { DiscordUser } from "../../types";
 import { generateChatMessageWithGenAi, getGenAi } from "../../utils/genAi";
 import {
   buildAmmunitionPrompt,
@@ -284,14 +287,7 @@ export class RoastService {
 
     const ammunitionText = buildAmmunitionPrompt(request, recentMessages);
 
-    const membersCache = guild?.members?.cache;
-    const users: DiscordUser[] = membersCache
-      ? Array.from(membersCache.values()).map((m) => ({
-          id: m.id,
-          nickname: m.nickname ?? m.displayName,
-          username: m.user?.username ?? m.displayName,
-        }))
-      : [];
+    const users = getCachedDiscordUsers(guild);
 
     // Ensure target and caller are always in users list for mention mapping
     if (!users.some((u) => u.id === request.target.id)) {
@@ -680,7 +676,10 @@ export class RoastService {
     guildConfig?: BotGuildConfig,
   ): Promise<void> {
     const guild = interaction.guild;
-    const originalCallerMember = guild?.members.cache.get(record.callerId);
+    const originalCallerMember = await resolveGuildMember(
+      guild,
+      record.callerId,
+    );
     const counterTargetUser =
       originalCallerMember?.user ??
       (await interaction.client.users.fetch(record.callerId).catch(() => null));

@@ -1,3 +1,4 @@
+import type { Guild } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AntigravityGenAi } from "../../genAi/providers/antigravity";
 import type { GenAi, GenAiConfig } from "../../genAi/types";
@@ -133,6 +134,36 @@ describe("genAi utils", () => {
         data: null,
       }),
     };
+
+    it("should mention an uncached member the reply names", async () => {
+      const carol = {
+        id: "777",
+        nickname: null,
+        displayName: "Carol",
+        user: { username: "carol" },
+      };
+      const fetch = vi.fn().mockResolvedValue(new Map([["777", carol]]));
+      const guild = {
+        id: "guild-1",
+        members: { fetch },
+        emojis: { cache: new Map() },
+      } as unknown as Guild;
+      vi.mocked(mockGenAi.generate).mockResolvedValueOnce({
+        content: "Ask @carol or @alice.",
+      });
+
+      const result = await generateChatMessageWithGenAi(
+        mockGenAi,
+        { text: "who knows?" },
+        [{ id: "111", username: "alice", nickname: "Alice" }],
+        guild,
+      );
+
+      expect(result.content).toBe("Ask <@777> or <@111>.");
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ query: "carol" }),
+      );
+    });
 
     it("should reject disallowed file types", async () => {
       const result = await generateChatMessageWithGenAi(

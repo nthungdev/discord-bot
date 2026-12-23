@@ -11,6 +11,7 @@ import type { DiscordMessage } from "../../types";
 import * as genAiUtils from "../../utils/genAi";
 import ChatBot, {
   buildToolContext,
+  clearAllBatchTimers,
   executeChatBotGeneration,
 } from ".././chat-bot";
 
@@ -385,6 +386,67 @@ describe("ChatBot", () => {
     });
   });
 
+  describe("uncached members", () => {
+    const uncachedGuild = (id: string) => {
+      const known = new Map([
+        ["user-123", { id: "user-123", nickname: "Author Nick" }],
+        ["user-456", { id: "user-456", nickname: "Target Nick" }],
+      ]);
+      const fetch = vi.fn(async ({ user }: { user: string[] }) => {
+        const found = user.filter((userId) => known.has(userId));
+        return new Map(found.map((userId) => [userId, known.get(userId)]));
+      });
+      return {
+        fetch,
+        guild: createMockGuild({ id, members: { cache: new Map(), fetch } }),
+      };
+    };
+
+    it("should resolve only the needed members, independently for each guild", async () => {
+      vi.useFakeTimers();
+      const { getAddresseeService } = await import("../../services/addressee");
+      vi.spyOn(getAddresseeService(), "resolveAddressee").mockResolvedValue({
+        decision: "respond",
+        tier: "tier1_deterministic",
+        reason: "explicit_mention",
+        confidence: 1,
+      } as Awaited<
+        ReturnType<ReturnType<typeof getAddresseeService>["resolveAddressee"]>
+      >);
+      const bot = new ChatBot(botConfig);
+
+      for (const id of ["guild-a", "guild-b"]) {
+        const { guild, fetch } = uncachedGuild(id);
+        const message = createMockMessage({
+          guild,
+          channelId: `channel-${id}`,
+          mentions: {
+            users: {
+              toJSON: () => [
+                { id: "user-456", displayName: "Target", username: "target" },
+              ],
+            },
+          },
+        });
+
+        await bot.handleNewMessage(message);
+
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ user: ["user-123", "user-456"] }),
+        );
+        const batch =
+          store.getState().chatbot.userMessageBatches[`channel-${id}`][
+            "user-123"
+          ];
+        expect(batch.authorDisplayName).toBe("Author Nick");
+        expect(batch.messages[0].mentions[0].nickname).toBe("Target Nick");
+      }
+
+      clearAllBatchTimers();
+      vi.useRealTimers();
+    });
+  });
+
   describe("handleNewInteraction routing", () => {
     it("should route roast button interaction to RoastService", async () => {
       const bot = new ChatBot(botConfig);
@@ -531,7 +593,7 @@ describe("ChatBot", () => {
       const guild = createMockGuild({
         ownerId: "owner-1",
         members: {
-          cache: { toJSON: () => [] },
+          cache: new Map(),
           fetch: vi.fn(),
           me: fakeMember({ id: "bot-123", highestName: "Bot" }),
         },

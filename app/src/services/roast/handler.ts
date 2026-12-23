@@ -4,6 +4,7 @@ import type {
   UserContextMenuCommandInteraction,
 } from "discord.js";
 import { Config } from "../../config";
+import { resolveGuildMember } from "../../discord/members";
 import { buildTargetActor, fetchTargetRecentMessages } from "./ammunition";
 import { ROAST_MESSAGES, resolveRoastLocale } from "./i18n";
 import { clampIntensity, getRoastService } from "./index";
@@ -134,7 +135,7 @@ export async function executeRoast(
 
   try {
     const guild = interaction.guild;
-    const targetMember = guild?.members.cache.get(targetUser.id);
+    const targetMember = await resolveGuildMember(guild, targetUser.id);
     const targetActor = buildTargetActor(targetMember, targetUser);
 
     const recentMessages = interaction.channel?.isTextBased()

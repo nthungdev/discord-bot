@@ -1,3 +1,4 @@
+import { Collection } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "../../types";
 import {
@@ -172,5 +173,34 @@ describe("discord_search_members", () => {
     await expect(
       discordSearchMembersTool.execute({ query: "   " }, context),
     ).rejects.toThrow("Search query must not be empty.");
+  });
+
+  it("should never fetch all members of a guild larger than the member cache", async () => {
+    const fetch = vi.fn(async (options?: unknown) => {
+      if (typeof options === "string") throw new Error("Unknown Member");
+      return [];
+    });
+    const largeGuildContext: ToolExecutionContext = {
+      botId: "bot-1",
+      guild: {
+        memberCount: 50_000,
+        members: { cache: new Collection(), fetch },
+      } as unknown as ToolExecutionContext["guild"],
+    };
+
+    const result = await discordSearchMembersTool.execute(
+      { query: "nobody" },
+      largeGuildContext,
+    );
+    await expect(
+      discordGetMemberInfoTool.execute(
+        { usernameOrId: "nobody" },
+        largeGuildContext,
+      ),
+    ).rejects.toThrow("could not be found");
+
+    expect(result.count).toBe(0);
+    expect(fetch).toHaveBeenCalledWith({ query: "nobody", limit: 10 });
+    expect(fetch).not.toHaveBeenCalledWith();
   });
 });

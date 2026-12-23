@@ -14,6 +14,10 @@ import {
 import type { AiPrompt, AiPromptResponse } from "../../types";
 import { imageToBase64 } from "../../utils";
 import { getCredentials } from "../../utils/google";
+import {
+  describeSkippedImages,
+  ImageDownloadError,
+} from "../../utils/image-download";
 import { buildSamplingConfig, IGNORED_CONTENT } from "../helpers";
 import type { GenAi, GenAiConfig } from "../types";
 
@@ -54,26 +58,32 @@ function resolveVertexModel(
 
 /**
  * Builds the array of message parts from prompt text and file attachments.
+ * Images that cannot be downloaded are replaced by a note so the bot still replies.
  */
 async function buildVertexMessageParts(
   prompt: AiPrompt,
 ): Promise<(InlineDataPart | TextPart)[]> {
   const { text, files = [] } = prompt;
   const parts: (InlineDataPart | TextPart)[] = [];
+  const failures: ImageDownloadError[] = [];
 
   for (const file of files) {
-    if (file.mimeType.startsWith("image/")) {
-      parts.push({
-        inlineData: {
-          data: await imageToBase64(file.uri),
-          mimeType: file.mimeType,
-        },
-      } as InlineDataPart);
+    if (!file.mimeType.startsWith("image/")) continue;
+    try {
+      const data = await imageToBase64(file.uri);
+      parts.push({ inlineData: { data, mimeType: file.mimeType } });
+    } catch (error) {
+      if (!(error instanceof ImageDownloadError)) throw error;
+      console.warn(`[VertexGenAI] Skipped attachment: ${error.message}`);
+      failures.push(error);
     }
   }
 
-  if (text) {
-    parts.push({ text } as TextPart);
+  const promptText = [text, describeSkippedImages(failures)]
+    .filter(Boolean)
+    .join("\n\n");
+  if (promptText) {
+    parts.push({ text: promptText });
   }
 
   return parts;
