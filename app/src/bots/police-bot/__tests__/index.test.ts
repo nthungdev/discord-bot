@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createMockChannel,
   createMockGuild,
   createMockMessage,
+  createMockUser,
 } from "../../../../tests/fixtures/discord";
+import { store } from "../../../store";
+import { generateChatMessageWithGenAi } from "../../../utils/genAi";
 import { getAnswer } from "../../../utils/wordle";
 import PoliceBot from ".././index";
 import { WordleAnswerCache } from ".././wordle-answer-cache";
@@ -140,5 +144,49 @@ describe("PoliceBot", () => {
     await policeBot.destroy();
     expect(stop).toHaveBeenCalledOnce();
     expect(client.destroy).toHaveBeenCalledOnce();
+  });
+
+  describe("message batching", () => {
+    const REPLY_DELAY_MS = 5000;
+    const channel = createMockChannel();
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function createUserMessage(userId: string, content: string) {
+      return createMockMessage({
+        content,
+        cleanContent: content,
+        author: createMockUser({ id: userId, username: userId }),
+        channel,
+      });
+    }
+
+    it("should reply to every user who writes in the same channel", async () => {
+      vi.useFakeTimers();
+      vi.mocked(generateChatMessageWithGenAi).mockResolvedValue({
+        content: "Hello",
+        data: undefined,
+      });
+      const policeBot = new PoliceBot(botConfig);
+      const send = (userId: string, content: string) =>
+        // @ts-expect-error testing protected method
+        policeBot.handleNewMessage(createUserMessage(userId, content));
+
+      await send("alice", "first");
+      await vi.advanceTimersByTimeAsync(REPLY_DELAY_MS / 2);
+      await send("bob", "question");
+      await send("alice", "second");
+      await vi.advanceTimersByTimeAsync(REPLY_DELAY_MS);
+
+      const prompts = vi
+        .mocked(generateChatMessageWithGenAi)
+        .mock.calls.map(([, prompt]) => prompt.text);
+      expect(prompts).toHaveLength(2);
+      expect(prompts).toContain("bob says question");
+      expect(prompts).toContain("alice says first\nalice says second");
+      expect(store.getState().policeBot.userMessageBatches).toEqual({});
+    });
   });
 });

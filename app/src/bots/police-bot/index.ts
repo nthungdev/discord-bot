@@ -33,19 +33,28 @@ const DEFAULT_BOT_REPLY_DELAY = 5000; // 5s default
 
 // not recommended to store non-serialized objects in redux store,
 // hence this is what we have
-const messageTimeout: Record<string, NodeJS.Timeout> = {};
-const setMessageTimeout = ({
-  channelId,
-  timeout,
-}: {
-  channelId: string;
-  timeout: NodeJS.Timeout;
-}) => {
-  messageTimeout[channelId] = timeout;
-};
-const clearMessageTimeout = (channelId: string) => {
-  clearTimeout(messageTimeout[channelId]);
-};
+/** Keyed by `${channelId}:${userId}`, matching how pending batches are stored */
+const messageTimeouts = new Map<string, NodeJS.Timeout>();
+
+/**
+ * Restarts the debounce timer of one user in one channel.
+ */
+function scheduleMessageTimeout(
+  channelId: string,
+  userId: string,
+  delay: number,
+  onTimeout: () => void,
+): void {
+  const key = `${channelId}:${userId}`;
+  clearTimeout(messageTimeouts.get(key));
+  messageTimeouts.set(
+    key,
+    setTimeout(() => {
+      messageTimeouts.delete(key);
+      onTimeout();
+    }, delay),
+  );
+}
 
 /**
  * Assembles prompt text from user messages and resolves mentions.
@@ -378,14 +387,12 @@ export default class PoliceBot extends BaseBot {
     const guildConfig = this.getGuildConfig(message.guildId);
     const replyDelay = guildConfig?.replyDelay ?? DEFAULT_BOT_REPLY_DELAY;
 
-    clearMessageTimeout(message.channelId);
-    setMessageTimeout({
-      channelId: message.channelId,
-      timeout: setTimeout(
-        () => handleMessageTimeout(message, this.id, guildConfig),
-        replyDelay,
-      ),
-    });
+    scheduleMessageTimeout(
+      message.channelId,
+      message.author.id,
+      replyDelay,
+      () => handleMessageTimeout(message, this.id, guildConfig),
+    );
   }
 
   private async handleViolatedMessage(
