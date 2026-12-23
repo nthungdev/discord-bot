@@ -1,4 +1,5 @@
 import { ChannelType, type GuildBasedChannel } from "discord.js";
+import { loadAllMembersIfSmall } from "../../discord/members";
 import type { ToolDefinition, ToolExecutionContext } from "../types";
 
 export interface ListChannelsArgs {
@@ -223,11 +224,13 @@ export const discordGetChannelMembersTool: ToolDefinition<
     }[];
     count: number;
     totalInChannel: number;
+    /** True when a large server's member list is only partly known. */
+    isPartial: boolean;
   }
 > = {
   name: "discord_get_channel_members",
   description:
-    "List the members currently in a specific Discord text or voice channel. If channelIdOrName is omitted, lists members in the current channel.",
+    "List the members currently in a specific Discord text or voice channel. If channelIdOrName is omitted, lists members in the current channel. When isPartial is true, the server is too large to list everyone and the counts are incomplete.",
   parameters: {
     type: "OBJECT",
     properties: {
@@ -258,6 +261,11 @@ export const discordGetChannelMembersTool: ToolDefinition<
     }
 
     const limit = Math.min(Math.max(args.limit ?? 25, 1), 50);
+    // Voice members are always cached; other channels derive theirs from the member cache.
+    const isComplete =
+      !ctx.guild ||
+      targetChannel.isVoiceBased?.() ||
+      (await loadAllMembersIfSmall(ctx.guild));
     let memberList = extractChannelMembers(targetChannel, ctx);
 
     if (args.botsOnly) {
@@ -288,6 +296,7 @@ export const discordGetChannelMembersTool: ToolDefinition<
       members: formatted,
       count: formatted.length,
       totalInChannel,
+      isPartial: !isComplete,
     };
   },
 };

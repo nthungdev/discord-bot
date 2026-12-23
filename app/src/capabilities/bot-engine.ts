@@ -17,6 +17,7 @@ import {
   isServerAdminEnabled,
   isServerAdminGloballyAllowed,
 } from "../config/types";
+import { createCacheOptions } from "../discord/client-options";
 import { getMetricsService } from "../services/metrics";
 import type { BotLifecycleStatus, JoinedGuildDetail } from "../shared";
 import { ChatCapability } from "./chat-capability";
@@ -52,6 +53,7 @@ export class DiscordBotEngine {
     this.client =
       client ??
       new Client({
+        ...createCacheOptions(),
         intents: [
           GatewayIntentBits.Guilds,
           GatewayIntentBits.GuildMessages,

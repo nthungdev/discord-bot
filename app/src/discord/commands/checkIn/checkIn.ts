@@ -6,6 +6,7 @@ import { getMemoryService } from "../../../services/memory";
 import type { AiPrompt } from "../../../types";
 import { generateChatMessageWithGenAi, getGenAi } from "../../../utils/genAi";
 import { DiscordCommand } from "../../constants";
+import { getCachedDiscordUsers } from "../../members";
 
 enum CommandCheckInOption {
   what = "what",
@@ -58,12 +59,21 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     );
 
     const mentionedUsers = Object.fromEntries(
-      mentionedIds.map((id) => [id, interaction.client.users.cache.get(id)]),
+      await Promise.all(
+        mentionedIds.map(async (id) => [
+          id,
+          // Resolves from the cache when possible.
+          await interaction.client.users.fetch(id).catch(() => null),
+        ]),
+      ),
     );
 
     const text = `${interaction.user.username} says: checked in ${purpose}`;
     const textWithUsername = mentionedIds.reduce((acc, id) => {
-      return acc.replaceAll(`<@${id}>`, `@${mentionedUsers[id]?.username}`);
+      return acc.replaceAll(
+        `<@${id}>`,
+        `@${mentionedUsers[id]?.username ?? "unknown-user"}`,
+      );
     }, text);
     const prompt: AiPrompt = {
       text: textWithUsername,
@@ -78,11 +88,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     const { content } = await generateChatMessageWithGenAi(
       genAi,
       prompt,
-      interaction.guild?.members.cache.toJSON().map((m) => ({
-        id: m.id,
-        nickname: m.nickname ?? m.displayName,
-        username: m.user.username,
-      })) || [],
+      getCachedDiscordUsers(interaction.guild),
       interaction.guild,
     );
 

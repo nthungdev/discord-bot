@@ -9,6 +9,11 @@ import {
   userMention,
 } from "discord.js";
 import type { BotGuildConfig } from "../../config/types";
+import { createCacheOptions } from "../../discord/client-options";
+import {
+  getCachedDiscordUsers,
+  resolveGuildMembers,
+} from "../../discord/members";
 import { resolveGuildSystemInstruction } from "../../genAi/helpers";
 import { getMemoryService } from "../../services/memory";
 import { policeBotActions, store } from "../../store";
@@ -29,18 +34,6 @@ import {
 } from "./utils";
 
 const DEFAULT_BOT_REPLY_DELAY = 5000; // 5s default
-const MEMBER_FETCH_AGE = 24 * 60 * 60 * 1000; // 1 day in milliseconds
-
-/** Fetch up-to-date member list to cache */
-const validateServerMembersCache = async (guild: Guild) => {
-  const { lastMemberFetch } = store.getState().policeBot;
-  if (!lastMemberFetch || lastMemberFetch + MEMBER_FETCH_AGE < Date.now()) {
-    await guild.members.fetch();
-    store.dispatch(
-      policeBotActions.setLastMemberFetch(Date.now() + MEMBER_FETCH_AGE),
-    );
-  }
-};
 
 // not recommended to store non-serialized objects in redux store,
 // hence this is what we have
@@ -157,17 +150,10 @@ async function executePoliceGeneration(
   });
   await genAi.init();
 
-  const members =
-    message.guild?.members.cache.toJSON().map((m) => ({
-      id: m.id,
-      nickname: m.nickname ?? m.displayName,
-      username: m.user.username,
-    })) || [];
-
   return await generateChatMessageWithGenAi(
     genAi,
     prompt,
-    members,
+    getCachedDiscordUsers(message.guild),
     message.guild,
   );
 }
@@ -267,6 +253,7 @@ export default class PoliceBot extends BaseBot {
   constructor(config: BaseBotConfig) {
     super(config);
     this.client = new Client({
+      ...createCacheOptions(),
       intents: [
         // TODO make sure to only use the intents needed
         GatewayIntentBits.Guilds,
@@ -330,8 +317,11 @@ export default class PoliceBot extends BaseBot {
       );
     }
 
-    await validateServerMembersCache(message.guild);
-    const guildMember = message.guild.members.cache.get(message.author.id);
+    const members = await resolveGuildMembers(message.guild, [
+      message.author.id,
+      ...message.mentions.users.toJSON().map((user) => user.id),
+    ]);
+    const guildMember = members.get(message.author.id);
     const discordMessage: DiscordMessage = {
       authorId: message.author.id,
       content: message.content,
@@ -354,8 +344,7 @@ export default class PoliceBot extends BaseBot {
           },
       mentions: message.mentions.users.toJSON().map((u) => ({
         id: u.id,
-        nickname:
-          message.guild?.members.cache.get(u.id)?.nickname ?? u.displayName,
+        nickname: members.get(u.id)?.nickname ?? u.displayName,
         username: u.username,
       })),
       attachments: message.attachments

@@ -4,14 +4,15 @@ import {
   Collection,
   Events,
   GatewayIntentBits,
-  type Guild,
   type GuildMember,
   type Interaction,
   type Message,
   MessageType,
 } from "discord.js";
 import type { BotGuildConfig } from "../config/types";
+import { createCacheOptions } from "../discord/client-options";
 import { parseCommands } from "../discord/helpers";
+import { getCachedDiscordUsers, resolveGuildMembers } from "../discord/members";
 import { resolveGuildSystemInstruction } from "../genAi/helpers";
 import { getAddresseeService } from "../services/addressee";
 import { getMemoryService } from "../services/memory";
@@ -26,7 +27,6 @@ import type {
   AppCommand,
   AppCommandInteraction,
   DiscordMessage,
-  DiscordUser,
   UserActorInfo,
 } from "../types";
 import { splitEndingEmojis } from "../utils/emoji";
@@ -37,21 +37,13 @@ import { getGuildBotIdentity } from "./bot-identity";
 export const DEFAULT_DEBOUNCE_DELAY_MS = 3500;
 export const DEFAULT_MAX_DEBOUNCE_DELAY_MS = 8000;
 export const TYPING_REFRESH_INTERVAL_MS = 8000;
-export const MEMBER_FETCH_AGE_MS = 24 * 60 * 60 * 1000; // 1 day in milliseconds
 export const DEFAULT_AMBIENT_RATE_LIMIT_SECONDS = 120;
 export const DEFAULT_SILENCE_MINUTES = 10;
 export const DEFAULT_AMBIENT_SNAPSHOT_LIMIT = 5;
 
-/** Fetch up-to-date member list to cache */
-const validateServerMembersCache = async (guild: Guild): Promise<void> => {
-  const { lastMemberFetch } = store.getState().chatbot;
-  if (!lastMemberFetch || lastMemberFetch + MEMBER_FETCH_AGE_MS < Date.now()) {
-    await guild.members.fetch();
-    store.dispatch(
-      chatbotActions.setLastMemberFetch(Date.now() + MEMBER_FETCH_AGE_MS),
-    );
-  }
-};
+/** Per-channel activity older than this no longer affects replies and is dropped. */
+export const CHANNEL_ACTIVITY_RETENTION_MS = 2 * 60 * 60 * 1000;
+export const CHANNEL_ACTIVITY_PRUNE_INTERVAL_MS = 10 * 60 * 1000;
 
 export const DISMISSAL_PHRASES = [
   "not you bot",
@@ -72,6 +64,20 @@ export const DISMISSAL_REACTION_EMOJIS = ["🤫", "🛑"];
 const slidingTimers = new Map<string, NodeJS.Timeout>();
 const ceilingTimers = new Map<string, NodeJS.Timeout>();
 const lastAmbientResponseAt = new Map<string, number>();
+let lastActivityPruneAt = 0;
+
+/** Drops outdated per-channel activity, at most once per prune interval. */
+function pruneChannelActivity(now = Date.now()): void {
+  if (now - lastActivityPruneAt < CHANNEL_ACTIVITY_PRUNE_INTERVAL_MS) return;
+  lastActivityPruneAt = now;
+
+  const cutoff = now - CHANNEL_ACTIVITY_RETENTION_MS;
+  store.dispatch(chatbotActions.clearExpiredCooldowns({ now }));
+  store.dispatch(chatbotActions.pruneUserSessions({ before: cutoff }));
+  for (const [channelId, timestamp] of [...lastAmbientResponseAt]) {
+    if (timestamp < cutoff) lastAmbientResponseAt.delete(channelId);
+  }
+}
 
 /**
  * Checks if a string contains any dismissal phrase.
@@ -177,19 +183,6 @@ export async function buildToolContext(
 }
 
 /**
- * Maps guild members to user actor info for mention translation.
- */
-function buildGuildMemberInfoList(message: Message<boolean>): DiscordUser[] {
-  return (
-    message.guild?.members.cache.toJSON().map((m) => ({
-      id: m.id,
-      nickname: m.nickname ?? m.displayName,
-      username: m.user.username,
-    })) ?? []
-  );
-}
-
-/**
  * Determines whether a message qualifies as high-certainty to trigger immediate typing feedback.
  */
 function isHighCertaintyTrigger(
@@ -255,6 +248,11 @@ function mapAttachments(
     }));
 }
 
+/** Lists the IDs of users mentioned in a message. */
+function getMentionedUserIds(message: Message<boolean>): string[] {
+  return message.mentions?.users?.toJSON().map((user) => user.id) ?? [];
+}
+
 /**
  * Converts a raw Discord message into our normalized DiscordMessage format.
  */
@@ -262,6 +260,7 @@ function parseDiscordMessage(
   message: Message<boolean>,
   refMessage: Message<boolean> | null,
   displayName: string,
+  members: ReadonlyMap<string, GuildMember>,
 ): DiscordMessage {
   return {
     authorId: message.author.id,
@@ -279,8 +278,7 @@ function parseDiscordMessage(
         },
     mentions: message.mentions.users.toJSON().map((u) => ({
       id: u.id,
-      nickname:
-        message.guild?.members.cache.get(u.id)?.nickname ?? u.displayName,
+      nickname: members.get(u.id)?.nickname ?? u.displayName,
       username: u.username,
     })),
     attachments: mapAttachments(message.attachments),
@@ -307,11 +305,19 @@ export async function fetchAmbientChannelSnapshot(
       return "";
     }
     const messages = fetched.toJSON().reverse();
+    // Fetched messages carry no member data, so nicknames need a lookup.
+    const members = await resolveGuildMembers(
+      "guild" in channel ? channel.guild : null,
+      messages.flatMap((m) => [m.author.id, ...getMentionedUserIds(m)]),
+    );
     const formatted = messages
       .map((m) => {
         const time = m.createdAt.toISOString().substring(11, 19);
         const name =
-          m.member?.nickname ?? m.author.displayName ?? m.author.username;
+          members.get(m.author.id)?.nickname ??
+          m.member?.nickname ??
+          m.author.displayName ??
+          m.author.username;
         const attachmentInfo =
           m.attachments && m.attachments.size > 0
             ? ` [Attachments: ${Array.from(m.attachments.values())
@@ -541,7 +547,7 @@ export async function executeChatBotGeneration(
   const { content } = await generateChatMessageWithGenAi(
     genAi,
     prompt,
-    buildGuildMemberInfoList(message),
+    getCachedDiscordUsers(message.guild),
     message.guild,
     prompt.toolContext?.auditLogUserIds,
   );
@@ -795,6 +801,7 @@ export default class ChatBot extends BaseBot {
     this.client =
       client ??
       new Client({
+        ...createCacheOptions(),
         intents: [
           GatewayIntentBits.Guilds,
           GatewayIntentBits.GuildMembers,
@@ -950,17 +957,21 @@ export default class ChatBot extends BaseBot {
       return;
     }
 
-    if (message.guild) {
-      await validateServerMembersCache(message.guild);
-    }
+    pruneChannelActivity();
 
-    const guildMember = message.guild?.members.cache.get(message.author.id);
+    // Also caches the members that `cleanContent` needs to render mention names.
+    const members = await resolveGuildMembers(message.guild, [
+      message.author.id,
+      ...getMentionedUserIds(message),
+      ...(refMessage ? getMentionedUserIds(refMessage) : []),
+    ]);
     const authorDisplayName =
-      guildMember?.nickname ?? message.author.displayName;
+      members.get(message.author.id)?.nickname ?? message.author.displayName;
     const discordMessage = parseDiscordMessage(
       message,
       refMessage,
       authorDisplayName,
+      members,
     );
 
     store.dispatch(

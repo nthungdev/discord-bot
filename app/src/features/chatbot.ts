@@ -25,7 +25,6 @@ export interface ChatbotState {
   activeUserSessions: Record<string, Record<string, number>>;
   /** Channel silence cooldown expiry: channelId -> expiryTimestamp */
   channelSilenceCooldowns: Record<string, number>;
-  lastMemberFetch?: number;
 }
 
 const initialState: ChatbotState = {
@@ -109,8 +108,12 @@ export function createChatbotSlice(sliceName: string) {
         }>,
       ) => {
         const { channelId, userId } = action.payload;
-        if (state.userMessageBatches[channelId]) {
-          delete state.userMessageBatches[channelId][userId];
+        const channelBatches = state.userMessageBatches[channelId];
+        if (!channelBatches) return;
+
+        delete channelBatches[userId];
+        if (Object.keys(channelBatches).length === 0) {
+          delete state.userMessageBatches[channelId];
         }
       },
 
@@ -150,6 +153,22 @@ export function createChatbotSlice(sliceName: string) {
           state.activeUserSessions[channelId] = {};
         }
         state.activeUserSessions[channelId][userId] = timestamp;
+      },
+
+      /** Drops user activity recorded before the given timestamp */
+      pruneUserSessions: (state, action: PayloadAction<{ before: number }>) => {
+        for (const [channelId, sessions] of Object.entries(
+          state.activeUserSessions,
+        )) {
+          const recent = Object.entries(sessions).filter(
+            ([, timestamp]) => timestamp >= action.payload.before,
+          );
+          if (recent.length > 0) {
+            state.activeUserSessions[channelId] = Object.fromEntries(recent);
+          } else {
+            delete state.activeUserSessions[channelId];
+          }
+        }
       },
 
       /** Activates a silence / snooze cooldown for a specific channel */
@@ -246,10 +265,6 @@ export function createChatbotSlice(sliceName: string) {
         state.messageHistory[channelId] = state.messageHistory[channelId].slice(
           -by,
         );
-      },
-
-      setLastMemberFetch: (state, action: PayloadAction<number>) => {
-        state.lastMemberFetch = action.payload;
       },
     },
   });
