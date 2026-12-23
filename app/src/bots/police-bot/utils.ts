@@ -1,4 +1,3 @@
-import { getAnswer } from "../../utils/wordle";
 import type { Violation } from "./types";
 
 const censorCharacter = "▓";
@@ -52,28 +51,4 @@ export function censorMessage(message: string, violations: Violation[]) {
     }
   }
   return censoredMessage;
-}
-
-export async function getWordleAnswers() {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-  });
-
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-
-  // en-CA returns YYYY-MM-DD format
-  const todayString = formatter.format(today);
-  const yesterdayString = formatter.format(yesterday);
-  const tomorrowString = formatter.format(tomorrow);
-
-  const todayAnswer = await getAnswer(todayString);
-  const yesterdayAnswer = await getAnswer(yesterdayString);
-  const tomorrowAnswer = await getAnswer(tomorrowString);
-  return [todayAnswer, yesterdayAnswer, tomorrowAnswer].filter(
-    (a) => a !== null,
-  );
 }

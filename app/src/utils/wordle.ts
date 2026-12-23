@@ -9,29 +9,32 @@ type WordleResponse = {
   print_date: string;
 };
 
+const ANSWER_TTL_MS = 24 * 60 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const HTTP_NOT_FOUND = 404;
+
 /**
+ * Fetches the Wordle answer of one day.
+ *
  * @param date - The date for which to get the Wordle answer in YYYY-MM-DD format.
- * @returns The Wordle answer for today, or null if the request fails.
+ * @returns The answer, or null if none is published for that date.
+ * @throws When the request fails for any reason other than a missing puzzle.
  */
-export async function getAnswer(date: string) {
+export async function getAnswer(date: string): Promise<string | null> {
   const url = `https://www.nytimes.com/svc/wordle/v2/${date}.json`;
   try {
     const response = await axiosWithCache.get<WordleResponse>(url, {
-      cache: {
-        ttl: 24 * 60 * 60 * 1000, // 24hr
-      },
+      timeout: REQUEST_TIMEOUT_MS,
+      cache: { ttl: ANSWER_TTL_MS },
     });
-    return response.data.solution;
+    return response.data.solution || null;
   } catch (error) {
-    let errorMessage: string;
-    if (axios.isAxiosError(error)) {
-      errorMessage = error.message;
-    } else if (error instanceof Error) {
-      errorMessage = error.message;
-    } else {
-      errorMessage = "Unknown error";
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === HTTP_NOT_FOUND
+    ) {
+      return null;
     }
-    console.error("Failed to fetch Wordle answer:", errorMessage);
-    return null;
+    throw error;
   }
 }
