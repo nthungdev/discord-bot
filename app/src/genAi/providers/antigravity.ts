@@ -2,7 +2,6 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import axios from "axios";
 import type { ToolDefinition } from "../../tools/types";
 import type {
   AiChatMessage,
@@ -10,6 +9,12 @@ import type {
   AiPromptFile,
   AiPromptResponse,
 } from "../../types";
+import {
+  describeSkippedImages,
+  downloadImage,
+  ImageDownloadError,
+  MAX_IMAGE_DOWNLOAD_BYTES,
+} from "../../utils/image-download";
 import type { GenAi, GenAiConfig } from "../types";
 
 export const DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-hydrogen";
@@ -17,7 +22,7 @@ export const DEFAULT_ANTIGRAVITY_EFFORT = "low";
 export const DEFAULT_ANTIGRAVITY_TIMEOUT_MS = 180_000;
 export const DEFAULT_TOOL_ITERATION_TIMEOUT_MS = 90_000;
 export const MAX_AGY_BUFFER_BYTES = 10 * 1024 * 1024; // 10MB DoS buffer guard
-export const MAX_REMOTE_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10MB remote attachment size limit
+export const MAX_REMOTE_ATTACHMENT_BYTES = MAX_IMAGE_DOWNLOAD_BYTES;
 export const MAX_TOOL_ITERATIONS = 7;
 export const DEFAULT_FALLBACK_RESPONSE =
   "Xin lỗi, hiện tại mình không thể thu thập đủ thông tin để trả lời câu hỏi này.";
@@ -600,13 +605,7 @@ async function saveRemoteAttachment(
     os.tmpdir(),
     `agy-attachment-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`,
   );
-  const response = await axios.get(file.uri, {
-    responseType: "arraybuffer",
-    timeout: 15_000,
-    maxContentLength: MAX_REMOTE_ATTACHMENT_BYTES,
-    maxBodyLength: MAX_REMOTE_ATTACHMENT_BYTES,
-  });
-  await fs.promises.writeFile(tempPath, Buffer.from(response.data));
+  await fs.promises.writeFile(tempPath, await downloadImage(file.uri));
   return {
     localPath: tempPath,
     mimeType: file.mimeType,
@@ -682,10 +681,13 @@ async function processSingleAttachment(
 /**
  * Downloads or saves multimodal prompt attachments to local temporary paths.
  * Validates local attachments strictly against allowed safe directories (SEC-01).
+ * When `onImageSkipped` is given, images that cannot be downloaded are reported
+ * to it and left out; otherwise the first failed download rejects.
  */
 export async function prepareAttachments(
   files?: AiPromptFile[],
   allowedDirs: readonly string[] = DEFAULT_ALLOWED_ATTACHMENT_DIRS,
+  onImageSkipped?: (error: ImageDownloadError) => void,
 ): Promise<PreparedAttachment[]> {
   if (!files || files.length === 0) {
     return [];
@@ -694,7 +696,15 @@ export async function prepareAttachments(
   const results: PreparedAttachment[] = [];
   try {
     for (const file of files) {
-      const prepared = await processSingleAttachment(file, allowedDirs);
+      const prepared = await processSingleAttachment(file, allowedDirs).catch(
+        (error: unknown) => {
+          if (!(onImageSkipped && error instanceof ImageDownloadError)) {
+            throw error;
+          }
+          onImageSkipped(error);
+          return null;
+        },
+      );
       if (prepared) {
         results.push(prepared);
       }
@@ -1055,7 +1065,15 @@ export class AntigravityGenAi implements GenAi {
       this.config.antigravityEffort,
     );
 
-    const attachments = await prepareAttachments(prompt.files);
+    const skippedImages: ImageDownloadError[] = [];
+    const attachments = await prepareAttachments(
+      prompt.files,
+      DEFAULT_ALLOWED_ATTACHMENT_DIRS,
+      (error) => {
+        console.warn(`[AntigravityGenAi] Skipped attachment: ${error.message}`);
+        skippedImages.push(error);
+      },
+    );
 
     try {
       const systemInstruction =
@@ -1064,7 +1082,12 @@ export class AntigravityGenAi implements GenAi {
 
       const toolsInstruction = buildToolsInstruction(prompt.tools);
       const historyText = formatHistory(prompt.history);
-      const attachmentsInstruction = formatAttachmentDescriptions(attachments);
+      const attachmentsInstruction = [
+        formatAttachmentDescriptions(attachments),
+        describeSkippedImages(skippedImages),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
       const promptText = buildFullPromptText({
         systemInstruction,

@@ -973,7 +973,7 @@ describe("AntigravityGenAi Provider", () => {
         "https://example.com/large-photo.png",
         expect.objectContaining({
           responseType: "arraybuffer",
-          timeout: 15_000,
+          timeout: 10_000,
           maxContentLength: MAX_REMOTE_ATTACHMENT_BYTES,
           maxBodyLength: MAX_REMOTE_ATTACHMENT_BYTES,
         }),
@@ -1946,6 +1946,39 @@ describe("AntigravityGenAi Provider", () => {
         model: "gemini-4-hydrogen",
         effort: "low",
       });
+    });
+
+    it("should still reply and explain when an attached image is too large", async () => {
+      vi.mocked(axios.get).mockRejectedValueOnce(
+        new Error("maxContentLength size of 10485760 exceeded"),
+      );
+      const mockProc = new MockChildProcess();
+      vi.mocked(spawn).mockImplementationOnce(() => {
+        queueMicrotask(() => {
+          mockProc.stdout.emit(
+            "data",
+            Buffer.from(
+              JSON.stringify({ status: "SUCCESS", response: "Too big!" }),
+            ),
+          );
+          mockProc.emit("close", 0);
+        });
+        return mockProc as unknown as ReturnType<typeof spawn>;
+      });
+      const provider = new AntigravityGenAi(baseConfig);
+      vi.spyOn(provider, "init").mockResolvedValue(undefined);
+
+      const response = await provider.generate({
+        text: "What is this?",
+        files: [{ uri: "https://example.com/big.png", mimeType: "image/png" }],
+      });
+
+      expect(response.content).toBe("Too big!");
+      expect(mockProc.stdin.write).toHaveBeenCalledWith(
+        expect.stringContaining("larger than the 10 MB limit"),
+        "utf-8",
+        expect.any(Function),
+      );
     });
 
     it("should automatically call init() on generate() if not initialized yet", async () => {

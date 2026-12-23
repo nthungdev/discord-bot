@@ -1,4 +1,4 @@
-import axios from "axios";
+import { downloadImage } from "./image-download";
 
 const formatMemberIds = (memberIds: string[]): string =>
   memberIds.map((curr) => `<@${curr}>`).join(" ");
@@ -35,8 +35,12 @@ export const getRandomSleepReminderMessage = (memberIds: string[]): string => {
   return messageEngines[randomIndex](memberIds);
 };
 
-export const imageToBase64 = async (url: string) => {
-  const response = await axios.get(url, { responseType: "arraybuffer" });
-  const buffer = Buffer.from(response.data, "binary");
-  return buffer.toString("base64");
+/**
+ * Downloads an image and encodes it as base64.
+ *
+ * @throws {ImageDownloadError} When the image exceeds the size limit, times out, or is unavailable.
+ */
+export const imageToBase64 = async (url: string): Promise<string> => {
+  const image = await downloadImage(url);
+  return image.toString("base64");
 };
