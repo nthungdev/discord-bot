@@ -6,6 +6,7 @@ export const WORDLE_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
 const WORDLE_TIME_ZONE = "America/New_York";
 const DAY_OFFSETS = [-1, 0, 1];
+const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
 
 // en-CA returns YYYY-MM-DD format
 const dateFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -16,10 +17,12 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", {
  * Lists yesterday, today and tomorrow in the Wordle time zone as YYYY-MM-DD.
  */
 export function getWordleDates(now: Date): string[] {
+  const today = dateFormatter.format(now);
+  // Shifting the calendar date in UTC avoids the 23 and 25 hour days of time zones with DST
   return DAY_OFFSETS.map((offset) => {
-    const date = new Date(now);
-    date.setDate(now.getDate() + offset);
-    return dateFormatter.format(date);
+    const date = new Date(`${today}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, ISO_DATE_LENGTH);
   });
 }
 

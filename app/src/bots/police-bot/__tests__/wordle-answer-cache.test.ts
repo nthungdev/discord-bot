@@ -43,6 +43,21 @@ describe("WordleAnswerCache", () => {
     ]);
   });
 
+  it("should not skip or repeat a day when New York changes its clocks", () => {
+    // 23:30 on the evening before the 23 hour day
+    expect(getWordleDates(new Date("2026-03-08T04:30:00Z"))).toEqual([
+      "2026-03-06",
+      "2026-03-07",
+      "2026-03-08",
+    ]);
+    // 00:30 on the 25 hour day
+    expect(getWordleDates(new Date("2026-11-01T04:30:00Z"))).toEqual([
+      "2026-10-31",
+      "2026-11-01",
+      "2026-11-02",
+    ]);
+  });
+
   it("should find nothing before the first refresh", () => {
     expect(cache.findSpoilers("crane slate pious")).toEqual([]);
   });
