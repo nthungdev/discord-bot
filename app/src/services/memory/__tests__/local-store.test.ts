@@ -130,6 +130,34 @@ describe("LocalFileMemoryStore", () => {
       writeSpy.mockRestore();
     });
 
+    it("should not release entries under an operation that is about to change them", async () => {
+      await store.set("bot1", "first", docFor("first"));
+      await vi.waitFor(() => expect(heldEntries()).toBeNull());
+      await store.get("bot1", "first");
+
+      const pendingSet = store.set("bot1", "second", docFor("second"));
+      await (store as unknown as { flush: () => Promise<void> }).flush();
+      await pendingSet;
+      await vi.waitFor(() => expect(heldEntries()).toBeNull());
+
+      expect(await store.get("bot1", "second")).toEqual(docFor("second"));
+    });
+
+    it("should keep both changes when they share a reload", async () => {
+      await store.set("bot1", "first", docFor("first"));
+      await vi.waitFor(() => expect(heldEntries()).toBeNull());
+
+      await Promise.all([
+        store.set("bot1", "second", docFor("second")),
+        store.set("bot1", "third", docFor("third")),
+      ]);
+      await vi.waitFor(() => expect(heldEntries()).toBeNull());
+
+      for (const channelId of ["first", "second", "third"]) {
+        expect(await store.get("bot1", channelId)).toEqual(docFor(channelId));
+      }
+    });
+
     it("should leave an unparseable file untouched when only reading", async () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       fs.writeFileSync(tempFilePath, "{broken");
