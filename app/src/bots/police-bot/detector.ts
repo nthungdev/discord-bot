@@ -287,6 +287,29 @@ export const RACIST_BAN_RULES: BanRule[] = [
   },
 ];
 
+interface CompiledBanRule {
+  reason: string;
+  regex: RegExp;
+}
+
+// Compiling these large Unicode patterns costs milliseconds, so it happens once at load
+const COMPILED_RACIST_BAN_RULES: readonly CompiledBanRule[] =
+  RACIST_BAN_RULES.map(({ reason, terms }) => ({
+    reason,
+    regex: buildRegexFromTerms(terms),
+  }));
+
+/**
+ * Returns the distinct substrings of a message matched by a global regex.
+ *
+ * `String.match` resets `lastIndex` before and after scanning, so a shared
+ * global regex carries no state between calls. It also runs the given regex
+ * directly, while `matchAll` constructs a copy on every call.
+ */
+export function findMatchedTerms(message: string, regex: RegExp): string[] {
+  return [...new Set(message.match(regex) ?? [])];
+}
+
 /**
  * Analyzes message content against racist and hate speech ban rules.
  * Returns violations with matched terms.
@@ -299,16 +322,11 @@ export function detectRacistViolations(message: string): Violation[] {
   const normalizedMessage = message.normalize("NFC");
   const violations: Violation[] = [];
 
-  for (const { reason, terms } of RACIST_BAN_RULES) {
-    const regex = buildRegexFromTerms(terms);
-    const matches = [...normalizedMessage.matchAll(regex)];
-    if (matches.length === 0) continue;
+  for (const { reason, regex } of COMPILED_RACIST_BAN_RULES) {
+    const terms = findMatchedTerms(normalizedMessage, regex);
+    if (terms.length === 0) continue;
 
-    const matchedTerms = [...new Set(matches.map((m) => m[0]))];
-    violations.push({
-      reason,
-      terms: matchedTerms,
-    });
+    violations.push({ reason, terms });
   }
 
   return violations;

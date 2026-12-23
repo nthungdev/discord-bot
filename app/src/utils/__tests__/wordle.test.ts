@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getAnswer } from ".././wordle";
 
@@ -37,10 +37,27 @@ describe("wordle utils", () => {
     expect(answer).toBe("react");
   });
 
-  it("should return null and handle errors gracefully when API fails", async () => {
+  it("should return null without logging when no puzzle is published", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    vi.spyOn(axios, "get").mockRejectedValueOnce(
+      new AxiosError("Not found", undefined, undefined, undefined, {
+        status: 404,
+      } as AxiosResponse),
+    );
+
+    await expect(getAnswer("2026-08-26")).resolves.toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("should return null when the response has no solution", async () => {
+    vi.spyOn(axios, "get").mockResolvedValueOnce({ data: "<html></html>" });
+
+    await expect(getAnswer("2026-08-26")).resolves.toBeNull();
+  });
+
+  it("should reject when the request fails", async () => {
     vi.spyOn(axios, "get").mockRejectedValueOnce(new Error("Network error"));
 
-    const answer = await getAnswer("2026-08-26");
-    expect(answer).toBeNull();
+    await expect(getAnswer("2026-08-26")).rejects.toThrow("Network error");
   });
 });

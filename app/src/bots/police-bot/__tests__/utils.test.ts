@@ -1,10 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import * as wordleUtils from "../../../utils/wordle";
+import { describe, expect, it } from "vitest";
 import {
   buildRegexFromTerms,
   censorMessage,
   getRandomPoliceGif,
-  getWordleAnswers,
 } from ".././utils";
 
 describe("police-bot utils", () => {
@@ -67,15 +65,6 @@ describe("police-bot utils", () => {
 
       const result = censorMessage("Saying n.i.g.g.a is blocked", violations);
       expect(result).toBe("Saying ▓▓▓▓▓▓▓▓▓ is blocked");
-    });
-  });
-
-  describe("getWordleAnswers", () => {
-    it("should fetch wordle solutions for today, yesterday, and tomorrow", async () => {
-      vi.spyOn(wordleUtils, "getAnswer").mockResolvedValue("REACT");
-
-      const answers = await getWordleAnswers();
-      expect(answers).toEqual(["REACT", "REACT", "REACT"]);
     });
   });
 });

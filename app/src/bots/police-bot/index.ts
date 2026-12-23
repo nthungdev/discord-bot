@@ -26,30 +26,35 @@ import BaseBot, { type BaseBotConfig } from "./../base-bot";
 import { getGuildBotIdentity } from "./../bot-identity";
 import { detectRacistViolations } from "./detector";
 import type { Violation } from "./types";
-import {
-  buildRegexFromTerms,
-  censorMessage,
-  getRandomPoliceGif,
-  getWordleAnswers,
-} from "./utils";
+import { censorMessage, getRandomPoliceGif } from "./utils";
+import { WordleAnswerCache } from "./wordle-answer-cache";
 
 const DEFAULT_BOT_REPLY_DELAY = 5000; // 5s default
 
 // not recommended to store non-serialized objects in redux store,
 // hence this is what we have
-const messageTimeout: Record<string, NodeJS.Timeout> = {};
-const setMessageTimeout = ({
-  channelId,
-  timeout,
-}: {
-  channelId: string;
-  timeout: NodeJS.Timeout;
-}) => {
-  messageTimeout[channelId] = timeout;
-};
-const clearMessageTimeout = (channelId: string) => {
-  clearTimeout(messageTimeout[channelId]);
-};
+/** Keyed by `${channelId}:${userId}`, matching how pending batches are stored */
+const messageTimeouts = new Map<string, NodeJS.Timeout>();
+
+/**
+ * Restarts the debounce timer of one user in one channel.
+ */
+function scheduleMessageTimeout(
+  channelId: string,
+  userId: string,
+  delay: number,
+  onTimeout: () => void,
+): void {
+  const key = `${channelId}:${userId}`;
+  clearTimeout(messageTimeouts.get(key));
+  messageTimeouts.set(
+    key,
+    setTimeout(() => {
+      messageTimeouts.delete(key);
+      onTimeout();
+    }, delay),
+  );
+}
 
 /**
  * Assembles prompt text from user messages and resolves mentions.
@@ -250,7 +255,10 @@ const handleMessageTimeout = async (
 export default class PoliceBot extends BaseBot {
   protected client: Client<true>;
 
-  constructor(config: BaseBotConfig) {
+  constructor(
+    config: BaseBotConfig,
+    private readonly wordleAnswers = new WordleAnswerCache(),
+  ) {
     super(config);
     this.client = new Client({
       ...createCacheOptions(),
@@ -263,6 +271,16 @@ export default class PoliceBot extends BaseBot {
       ],
     });
     this.handleNewMessage = this.handleNewMessage.bind(this);
+  }
+
+  override login(): Promise<void> {
+    this.wordleAnswers.start();
+    return super.login();
+  }
+
+  override async destroy(): Promise<void> {
+    this.wordleAnswers.stop();
+    await super.destroy();
   }
 
   protected handleNewInteraction(interaction: Interaction): Promise<void> {
@@ -290,7 +308,7 @@ export default class PoliceBot extends BaseBot {
       // has sticker (handling stickers not supported)
       if (message.stickers.size !== 0) return;
 
-      const violations = await this.analyzeMessageContent(message.content);
+      const violations = this.analyzeMessageContent(message.content);
 
       if (violations.length > 0) {
         await this.handleViolatedMessage(message, violations);
@@ -369,14 +387,12 @@ export default class PoliceBot extends BaseBot {
     const guildConfig = this.getGuildConfig(message.guildId);
     const replyDelay = guildConfig?.replyDelay ?? DEFAULT_BOT_REPLY_DELAY;
 
-    clearMessageTimeout(message.channelId);
-    setMessageTimeout({
-      channelId: message.channelId,
-      timeout: setTimeout(
-        () => handleMessageTimeout(message, this.id, guildConfig),
-        replyDelay,
-      ),
-    });
+    scheduleMessageTimeout(
+      message.channelId,
+      message.author.id,
+      replyDelay,
+      () => handleMessageTimeout(message, this.id, guildConfig),
+    );
   }
 
   private async handleViolatedMessage(
@@ -414,7 +430,7 @@ ${censoredMessage
     await message.channel.send(getRandomPoliceGif());
   }
 
-  private async analyzeMessageContent(message: string) {
+  private analyzeMessageContent(message: string): Violation[] {
     const violations: Violation[] = [...detectRacistViolations(message)];
 
     // Future ban categories preserved for reference:
@@ -455,17 +471,12 @@ ${censoredMessage
     //   ],
     // },
 
-    const wordleAnswers = await getWordleAnswers();
-
-    if (wordleAnswers.length) {
-      const regex = buildRegexFromTerms(wordleAnswers);
-      const matches = [...message.matchAll(regex)];
-      if (matches.length > 0) {
-        violations.push({
-          reason: "spoil wordle answer",
-          terms: [...new Set(matches.map((m) => m[0]))],
-        });
-      }
+    const spoiledAnswers = this.wordleAnswers.findSpoilers(message);
+    if (spoiledAnswers.length > 0) {
+      violations.push({
+        reason: "spoil wordle answer",
+        terms: spoiledAnswers,
+      });
     }
 
     return violations;
