@@ -36,7 +36,8 @@ export class FirestoreMemoryStore implements IMemoryStore {
         `[FirestoreMemoryStore] Error fetching conversation for botId=${botId}, channelId=${channelId}:`,
         error,
       );
-      return null;
+      // Returning null would look like an empty conversation and let the next turn overwrite it.
+      throw error;
     }
   }
 
