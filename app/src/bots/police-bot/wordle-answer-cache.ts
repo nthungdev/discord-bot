@@ -35,6 +35,7 @@ export class WordleAnswerCache {
   private spoilerRegex: RegExp | null = null;
   private refreshTimer: NodeJS.Timeout | null = null;
   private isFailing = false;
+  private pendingRefresh: Promise<void> | null = null;
 
   /** Starts the background refresh. Does nothing if it is already running. */
   start(): void {
@@ -68,8 +69,16 @@ export class WordleAnswerCache {
   /**
    * Fetches the answers that are still unknown and drops the expired ones.
    * A day without an answer is tried again on the next refresh. Never rejects.
+   * A call made while a refresh is running shares that refresh.
    */
-  async refresh(): Promise<void> {
+  refresh(): Promise<void> {
+    this.pendingRefresh ??= this.loadAnswers().finally(() => {
+      this.pendingRefresh = null;
+    });
+    return this.pendingRefresh;
+  }
+
+  private async loadAnswers(): Promise<void> {
     const dates = getWordleDates(new Date());
     const results = await Promise.allSettled(
       dates.map((date) => this.answersByDate.get(date) ?? getAnswer(date)),

@@ -58,6 +58,15 @@ describe("WordleAnswerCache", () => {
     ]);
   });
 
+  it("should share a refresh that is already running", async () => {
+    await Promise.all([cache.refresh(), cache.refresh()]);
+    expect(getAnswer).toHaveBeenCalledTimes(3);
+
+    vi.setSystemTime(Date.now() + DAY_MS);
+    await cache.refresh();
+    expect(getAnswer).toHaveBeenLastCalledWith(DAY_AFTER_TOMORROW);
+  });
+
   it("should find nothing before the first refresh", () => {
     expect(cache.findSpoilers("crane slate pious")).toEqual([]);
   });
