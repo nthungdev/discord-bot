@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { buildRegexFromTerms, detectRacistViolations } from ".././detector";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildRegexFromTerms,
+  detectRacistViolations,
+  findMatchedTerms,
+} from ".././detector";
 
 describe("PoliceBot Racist Detector", () => {
   const testRegex = (regex: RegExp, text: string) => {
@@ -210,6 +214,52 @@ describe("PoliceBot Racist Detector", () => {
         const violations = detectRacistViolations(text);
         expect(violations).toEqual([]);
       }
+    });
+  });
+
+  describe("Compiled pattern reuse", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("should not build any regex while checking messages", () => {
+      let buildCount = 0;
+      class CountingRegExp extends RegExp {
+        constructor(pattern: string | RegExp, flags?: string) {
+          super(pattern, flags);
+          buildCount += 1;
+        }
+      }
+      vi.stubGlobal("RegExp", CountingRegExp);
+      buildRegexFromTerms(["control"]);
+      expect(buildCount).toBe(1);
+
+      expect(detectRacistViolations("thằng mọi đen này")).toHaveLength(1);
+      expect(detectRacistViolations("Chào mọi người")).toEqual([]);
+
+      expect(buildCount).toBe(1);
+    });
+
+    it("should give the same result on repeated calls", () => {
+      const lateMatch = `${"clean words ".repeat(20)}nigger`;
+      const earlyMatch = "chink";
+
+      for (let i = 0; i < 5; i++) {
+        expect(detectRacistViolations(lateMatch)[0]?.terms).toEqual(["nigger"]);
+        expect(detectRacistViolations(earlyMatch)[0]?.terms).toEqual(["chink"]);
+        expect(detectRacistViolations("Chào mọi người")).toEqual([]);
+      }
+    });
+
+    it("should ignore a lastIndex left on a shared regex", () => {
+      const regex = buildRegexFromTerms(["react"]);
+      regex.lastIndex = 100;
+
+      expect(findMatchedTerms("react REACT react", regex)).toEqual([
+        "react",
+        "REACT",
+      ]);
+      expect(regex.lastIndex).toBe(0);
     });
   });
 
