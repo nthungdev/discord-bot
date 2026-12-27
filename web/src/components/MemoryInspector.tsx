@@ -1,9 +1,13 @@
-import React, { useState } from "react";
 import { Bot, Database, Search, Trash2, User } from "lucide-react";
+import type React from "react";
+import { useState } from "react";
 import type { StoredChatMessage } from "../types";
 
 interface MemoryInspectorProps {
-  onFetchHistory: (botId: string, channelId: string) => Promise<StoredChatMessage[]>;
+  onFetchHistory: (
+    botId: string,
+    channelId: string,
+  ) => Promise<StoredChatMessage[]>;
   onClearHistory: (botId: string, channelId: string) => Promise<void>;
   onClearAll: () => Promise<void>;
   canManage: boolean;
@@ -37,7 +41,14 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
   };
 
   const handleClear = async () => {
-    if (!channelId || !confirm(`Clear conversation memory for channel '${channelId}'?`)) return;
+    if (
+      !(
+        channelId &&
+        confirm(`Clear conversation memory for channel '${channelId}'?`)
+      )
+    ) {
+      return;
+    }
 
     setClearing(true);
     try {
@@ -49,7 +60,12 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
   };
 
   const handleClearAllGlobal = async () => {
-    if (!confirm("Are you sure you want to clear ALL persistent conversation memories across all bots and channels?")) return;
+    if (
+      !confirm(
+        "Are you sure you want to clear ALL persistent conversation memories across all bots and channels?",
+      )
+    )
+      return;
 
     setClearing(true);
     try {
@@ -68,12 +84,14 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
             Conversation Memory Inspector
           </h2>
           <p className="text-xs text-discord-muted">
-            Inspect multi-user conversation turns, actor attribution, and clear cached memories
+            Inspect multi-user conversation turns, actor attribution, and clear
+            cached memories
           </p>
         </div>
 
         {canManage && (
           <button
+            type="button"
             onClick={handleClearAllGlobal}
             disabled={clearing}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-discord-red/20 text-discord-red border border-discord-red/30 text-xs font-semibold hover:bg-discord-red/30 transition-colors disabled:opacity-50"
@@ -85,7 +103,10 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
       </div>
 
       <div className="glass-card rounded-2xl p-5 border border-white/10">
-        <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-3">
+        <form
+          onSubmit={handleSearch}
+          className="flex flex-wrap items-center gap-3"
+        >
           <div className="w-48">
             <select
               value={botId}
@@ -148,11 +169,12 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
             </div>
           ) : (
             <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
-              {history.map((msg, index) => {
+              {history.map((msg) => {
                 const isBot = msg.author === "bot";
+                const messageKey = `${msg.timestamp}-${msg.author}-${msg.userId ?? ""}-${msg.content.slice(0, 24)}`;
                 return (
                   <div
-                    key={index}
+                    key={messageKey}
                     className={`p-3 rounded-xl border flex items-start gap-3 ${
                       isBot
                         ? "bg-discord-darkest/90 border-discord-blurple/30"
@@ -166,13 +188,19 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
                           : "bg-discord-dark text-discord-muted"
                       }`}
                     >
-                      {isBot ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}
+                      {isBot ? (
+                        <Bot className="w-4 h-4" />
+                      ) : (
+                        <User className="w-4 h-4" />
+                      )}
                     </div>
 
                     <div className="flex-1 overflow-hidden">
                       <div className="flex items-center justify-between text-[11px] mb-1">
                         <span className="font-bold text-white">
-                          {isBot ? "Bot Assistant" : msg.displayName || msg.username || "User"}
+                          {isBot
+                            ? "Bot Assistant"
+                            : msg.displayName || msg.username || "User"}
                         </span>
                         {msg.timestamp && (
                           <span className="text-discord-muted">

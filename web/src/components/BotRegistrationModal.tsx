@@ -1,5 +1,6 @@
-import React, { useState } from "react";
 import { Bot, Key, Shield, X } from "lucide-react";
+import type React from "react";
+import { useId, useState } from "react";
 import type { BotType } from "../types";
 
 interface BotRegistrationModalProps {
@@ -20,6 +21,13 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const instanceIdField = useId();
+  const displayNameField = useId();
+  const botTypeField = useId();
+  const clientIdField = useId();
+  const tokenField = useId();
+  const autoStartField = useId();
+
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [botType, setBotType] = useState<BotType>("chatBot");
@@ -33,7 +41,7 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id || !name || !clientId || !token) {
+    if (!(id && name && clientId && token)) {
       setError("Please fill in all required fields.");
       return;
     }
@@ -59,13 +67,16 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
               <Bot className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-bold text-white text-base">Register Bot Instance</h2>
+              <h2 className="font-bold text-white text-base">
+                Register Bot Instance
+              </h2>
               <p className="text-xs text-discord-muted">
                 Add a new Discord bot to the dynamic lifecycle manager
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-discord-muted hover:text-white p-1 rounded-lg transition-colors"
           >
@@ -82,10 +93,14 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-discord-muted mb-1.5">
+              <label
+                htmlFor={instanceIdField}
+                className="block text-xs font-semibold text-discord-muted mb-1.5"
+              >
                 Instance ID *
               </label>
               <input
+                id={instanceIdField}
                 type="text"
                 placeholder="e.g. chatBot-secondary"
                 value={id}
@@ -94,10 +109,14 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-discord-muted mb-1.5">
+              <label
+                htmlFor={displayNameField}
+                className="block text-xs font-semibold text-discord-muted mb-1.5"
+              >
                 Display Name *
               </label>
               <input
+                id={displayNameField}
                 type="text"
                 placeholder="e.g. Chat AI 2"
                 value={name}
@@ -109,10 +128,14 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-discord-muted mb-1.5">
+              <label
+                htmlFor={botTypeField}
+                className="block text-xs font-semibold text-discord-muted mb-1.5"
+              >
                 Bot Type *
               </label>
               <select
+                id={botTypeField}
                 value={botType}
                 onChange={(e) => setBotType(e.target.value as BotType)}
                 className="w-full bg-discord-darkest border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-discord-blurple"
@@ -123,10 +146,14 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-discord-muted mb-1.5">
+              <label
+                htmlFor={clientIdField}
+                className="block text-xs font-semibold text-discord-muted mb-1.5"
+              >
                 Discord Client ID *
               </label>
               <input
+                id={clientIdField}
                 type="text"
                 placeholder="18-19 digit Snowflake ID"
                 value={clientId}
@@ -137,11 +164,15 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-discord-muted mb-1.5 flex items-center gap-1">
+            <label
+              htmlFor={tokenField}
+              className="block text-xs font-semibold text-discord-muted mb-1.5 flex items-center gap-1"
+            >
               <Key className="w-3.5 h-3.5" />
               Bot Token * (Encrypted with AES-256-GCM at rest)
             </label>
             <input
+              id={tokenField}
               type="password"
               placeholder="Paste bot token from Discord Developer Portal"
               value={token}
@@ -153,12 +184,15 @@ export const BotRegistrationModal: React.FC<BotRegistrationModalProps> = ({
           <div className="flex items-center gap-2 pt-1">
             <input
               type="checkbox"
-              id="autoStart"
+              id={autoStartField}
               checked={autoStart}
               onChange={(e) => setAutoStart(e.target.checked)}
               className="w-4 h-4 rounded bg-discord-darkest border-white/10 text-discord-blurple focus:ring-0"
             />
-            <label htmlFor="autoStart" className="text-xs font-medium text-white cursor-pointer">
+            <label
+              htmlFor={autoStartField}
+              className="text-xs font-medium text-white cursor-pointer"
+            >
               Auto-start bot when server initializes
             </label>
           </div>
