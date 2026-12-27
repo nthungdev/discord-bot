@@ -248,6 +248,10 @@ async function verifyAgyExecutableCached(command: string): Promise<void> {
         verifiedAgyCommands.set(command, Date.now() + AGY_VERIFY_CACHE_TTL_MS);
         return version;
       })
+      .catch((error: unknown) => {
+        verifiedAgyCommands.delete(command);
+        throw error;
+      })
       .finally(() => {
         inFlightAgyVerifications.delete(command);
       });
@@ -478,6 +482,7 @@ export function executeAgyProcess(
     });
 
     proc.on("error", (err) => {
+      verifiedAgyCommands.delete(options.command);
       cleanupAndReject(err);
     });
 
@@ -1090,7 +1095,6 @@ export class AntigravityGenAi implements GenAi {
       this.resolvedCommand = command;
       this.initialized = true;
     } catch (err: unknown) {
-      verifiedAgyCommands.delete(command);
       const detail = err instanceof Error ? err.message : String(err);
       throw new Error(
         `Google Antigravity CLI ('agy') binary not found or not executable at "${command}". Ensure 'agy' is installed and authenticated via Google One AI Pro subscription, or specify ANTIGRAVITY_COMMAND / AGY_CLI_PATH. Details: ${detail}`,

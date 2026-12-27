@@ -1875,6 +1875,47 @@ describe("AntigravityGenAi Provider", () => {
       expect(execFile).toHaveBeenCalledTimes(1);
     });
 
+    it("should evict cached verification after a subprocess spawn error", async () => {
+      vi.mocked(execFile).mockImplementation(
+        (
+          _cmd: string,
+          _args: readonly string[] | null | undefined,
+          _opts: unknown,
+          cb: unknown,
+        ) => {
+          const callback = typeof _opts === "function" ? _opts : cb;
+          if (typeof callback === "function") {
+            callback(null, "agy 1.2.0\n", "");
+          }
+          return {} as ReturnType<typeof execFile>;
+        },
+      );
+
+      const provider = new AntigravityGenAi(baseConfig);
+      await provider.init();
+      expect(execFile).toHaveBeenCalledTimes(1);
+
+      const mockProc = new MockChildProcess();
+      vi.mocked(spawn).mockImplementationOnce(() => {
+        queueMicrotask(() => {
+          const err = Object.assign(new Error("spawn agy ENOENT"), {
+            code: "ENOENT",
+          });
+          mockProc.emit("error", err);
+        });
+        return mockProc as unknown as ReturnType<typeof spawn>;
+      });
+
+      await expect(provider.generate({ text: "hello" })).rejects.toThrow(
+        "spawn agy ENOENT",
+      );
+
+      // Next instance must re-verify instead of reusing the stale TTL entry
+      const nextProvider = new AntigravityGenAi(baseConfig);
+      await nextProvider.init();
+      expect(execFile).toHaveBeenCalledTimes(2);
+    });
+
     it("should throw informative error when agy binary is not found or not executable", async () => {
       vi.mocked(execFile).mockImplementation(
         (
