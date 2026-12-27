@@ -1,0 +1,21 @@
+current_branch=$(git branch --show-current 2>/dev/null)
+
+if git rev-parse --verify "@{upstream}" >/dev/null 2>&1; then
+  target_ref="@{upstream}"
+elif [ -n "$current_branch" ] && git rev-parse --verify "origin/$current_branch" >/dev/null 2>&1; then
+  target_ref="origin/$current_branch"
+elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+  target_ref="origin/main"
+elif git rev-parse --verify origin/HEAD >/dev/null 2>&1; then
+  target_ref="origin/HEAD"
+else
+  target_ref=""
+fi
+
+timeout_args="--testTimeout=30000 --hookTimeout=30000 --passWithNoTests"
+
+if [ -n "$target_ref" ]; then
+  pnpm --filter chat-bot-app exec vitest run --changed "$target_ref" $timeout_args
+else
+  pnpm --filter chat-bot-app exec vitest run $timeout_args
+fi
