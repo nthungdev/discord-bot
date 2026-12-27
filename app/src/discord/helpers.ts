@@ -37,9 +37,13 @@ function replaceSpacedNicknames(
   serverMembers: readonly DiscordUser[],
 ): string {
   let updatedContent = content;
+  const lowerContent = content.toLowerCase();
 
   for (const member of serverMembers) {
     if (!member.nickname?.includes(" ")) {
+      continue;
+    }
+    if (!lowerContent.includes(member.nickname.toLowerCase())) {
       continue;
     }
     const escaped = escapeRegex(member.nickname);
@@ -55,6 +59,29 @@ function replaceSpacedNicknames(
   }
 
   return updatedContent;
+}
+
+/**
+ * Indexes server members by lowercase username and nickname while preserving
+ * first-match array precedence.
+ */
+function buildMemberNameLookup(
+  serverMembers: readonly DiscordUser[],
+): Map<string, DiscordUser> {
+  const lookup = new Map<string, DiscordUser>();
+  for (const member of serverMembers) {
+    const lowerUsername = member.username.toLowerCase();
+    if (!lookup.has(lowerUsername)) {
+      lookup.set(lowerUsername, member);
+    }
+    if (member.nickname) {
+      const lowerNickname = member.nickname.toLowerCase();
+      if (!lookup.has(lowerNickname)) {
+        lookup.set(lowerNickname, member);
+      }
+    }
+  }
+  return lookup;
 }
 
 /**
@@ -78,14 +105,14 @@ function replaceTokenMentions(
     mentionMatches.add(withoutDot);
   }
 
+  if (mentionMatches.size === 0) {
+    return content;
+  }
+
+  const memberLookup = buildMemberNameLookup(serverMembers);
   let updatedContent = content;
   for (const mentionedName of mentionMatches) {
-    const lower = mentionedName.toLowerCase();
-    const serverMember = serverMembers.find(
-      (m) =>
-        lower === m.username.toLowerCase() ||
-        (m.nickname && lower === m.nickname.toLowerCase()),
-    );
+    const serverMember = memberLookup.get(mentionedName.toLowerCase());
 
     if (serverMember) {
       const mention = userMention(serverMember.id);
@@ -116,6 +143,9 @@ function replaceTokenMentions(
  * Strips markdown code backticks enclosing Discord user mentions so Discord renders interactive mention pills.
  */
 function unwrapMentionBackticks(content: string): string {
+  if (!content.includes("`")) {
+    return content;
+  }
   return content.replace(WRAPPED_USER_MENTION_REGEX, "$1");
 }
 
@@ -137,7 +167,7 @@ export const replaceWithUserMentions = (
 
   let processed = message;
 
-  if (serverMembers && serverMembers.length > 0) {
+  if (serverMembers && serverMembers.length > 0 && processed.includes("@")) {
     processed = replaceSpacedNicknames(processed, serverMembers);
     processed = replaceTokenMentions(processed, serverMembers);
   }
@@ -172,10 +202,10 @@ export const replaceKnownUserIdsWithMentions = (
 };
 
 export const parseCommands = async () => {
-  const commands = [];
   // Grab all the command folders from the commands directory
   const foldersPath = path.join(__dirname, "commands");
   const commandFolders = fs.readdirSync(foldersPath);
+  const filePaths: string[] = [];
 
   for (const folder of commandFolders) {
     // Skip helper folders that contain utilities, not slash command definitions
@@ -192,17 +222,27 @@ export const parseCommands = async () => {
           !file.includes(".spec.") &&
           !file.endsWith(".d.ts"),
       );
-    // Grab the SlashCommandBuilder#toJSON() output of each command's data for deployment
     for (const file of commandFiles) {
-      const filePath = path.join(commandsPath, file);
-      const command = await import(filePath);
-      if ("data" in command && "execute" in command) {
-        commands.push(command);
-      } else {
-        console.log(
-          `[WARNING] The command at ${filePath} is missing a required "data" or "execute" property.`,
-        );
-      }
+      filePaths.push(path.join(commandsPath, file));
+    }
+  }
+
+  // Import all command modules in parallel while preserving folder/file order
+  const loadedModules = await Promise.all(
+    filePaths.map(async (filePath) => ({
+      filePath,
+      command: await import(filePath),
+    })),
+  );
+
+  const commands = [];
+  for (const { filePath, command } of loadedModules) {
+    if ("data" in command && "execute" in command) {
+      commands.push(command);
+    } else {
+      console.log(
+        `[WARNING] The command at ${filePath} is missing a required "data" or "execute" property.`,
+      );
     }
   }
   return commands;

@@ -62,6 +62,92 @@ const formatPeriod = (date: Date) => {
   return `Tháng ${date.getMonth() + 1} Năm ${date.getFullYear()}`;
 };
 
+async function fetchCheckInMessagesInRange(
+  channel: {
+    messages: {
+      fetch: (options: {
+        limit: number;
+        before?: string;
+        cache?: boolean;
+      }) => Promise<{
+        size: number;
+        first: () => Message<true> | undefined;
+        [Symbol.iterator](): IterableIterator<[string, Message<true>]>;
+      }>;
+    };
+  },
+  start: Date,
+  end: Date,
+): Promise<Message<true>[]> {
+  let lastMessage = (
+    await channel.messages.fetch({ limit: 1, cache: false })
+  ).first();
+  const newestFirstBuffer: Message<true>[] = lastMessage ? [lastMessage] : [];
+
+  let done = false;
+  while (!done) {
+    const messages = await channel.messages.fetch({
+      limit: 100,
+      before: lastMessage?.id,
+    });
+    if (messages.size === 0) {
+      break;
+    }
+    for (const [, message] of messages) {
+      lastMessage = message;
+      // skip messages after end date and stop when reaching a message before start date
+      if (isAfter(message.createdAt, start)) {
+        done = true;
+        break;
+      }
+      if (isAfter(end, message.createdAt) || !isCheckInCommand(message)) {
+        continue;
+      }
+      newestFirstBuffer.push(message);
+    }
+  }
+
+  return newestFirstBuffer.reverse();
+}
+
+function recordCheckInMessage(
+  tracker: Record<string, CheckInTrackerData>,
+  message: Message<true>,
+): void {
+  if (!(isCheckInCommand(message) && message.interaction)) {
+    return;
+  }
+
+  const { user } = message.interaction;
+  const existing = tracker[user.id];
+  const streakStatus = checkStreak(message.createdAt, existing?.lastCheckIn);
+  const currentStreak =
+    streakStatus === "increment"
+      ? (existing?.currentStreak || 0) + 1
+      : streakStatus === "reset"
+        ? 1
+        : existing?.currentStreak || 0;
+  const longestStreak = Math.max(currentStreak, existing?.longestStreak || 0);
+
+  if (existing) {
+    existing.count += 1;
+    existing.messages.push(message.cleanContent);
+    existing.lastCheckIn = message.createdAt;
+    existing.currentStreak = currentStreak;
+    existing.longestStreak = longestStreak;
+    return;
+  }
+
+  tracker[user.id] = {
+    count: 1,
+    messages: [message.cleanContent],
+    lastCheckIn: message.createdAt,
+    currentStreak,
+    longestStreak,
+    username: user.username,
+  };
+}
+
 export async function countCheckInsInChannel(
   client: Client<true>,
   channelId: string,
@@ -71,89 +157,21 @@ export async function countCheckInsInChannel(
   const channel = client.channels.cache.get(channelId);
   if (!channel) {
     throw Error(`Channel not found ${channelId}`);
-  } else if (channel.type !== ChannelType.GuildText) {
+  }
+  if (channel.type !== ChannelType.GuildText) {
     throw Error(`Not a text channel ${channelId}`);
   }
 
-  let done = false;
-  let lastMessage = (
-    await channel.messages.fetch({ limit: 1, cache: false })
-  ).first();
-  const tracker: Record<string, CheckInTrackerData> = {};
-  const messageBuffer: Message<true>[] = [];
-  if (lastMessage) {
-    messageBuffer.push(lastMessage);
-  }
-
   console.info("Fetching check-in command messages...");
-  while (!done) {
-    await channel.messages
-      .fetch({ limit: 100, before: lastMessage?.id })
-      .then((messages) => {
-        for (const [, message] of messages) {
-          lastMessage = message;
-          console.log(
-            `${message.createdAt.toLocaleString()} ${message.cleanContent.slice(
-              0,
-              30,
-            )}`,
-          );
-
-          // skip messages after end date
-          // and stop when getting a message before start date
-          if (isAfter(message.createdAt, start)) {
-            console.log(`got message before ${start.toLocaleString()}`);
-            done = true;
-            break;
-          } else if (
-            isAfter(end, message.createdAt) ||
-            !isCheckInCommand(message)
-          ) {
-            continue;
-          }
-
-          messageBuffer.unshift(message);
-        }
-      });
-  }
+  const messageBuffer = await fetchCheckInMessagesInRange(channel, start, end);
   console.info(
     `Done fetching messages. Total ${messageBuffer.length} messages`,
   );
 
-  // Count check-ins of each user
-  messageBuffer.forEach((message) => {
-    if (!isCheckInCommand(message)) {
-      console.log(
-        `skipping ${message.type}: ${message.cleanContent.slice(0, 30)}`,
-      );
-      return;
-    }
-
-    const { user } = message.interaction!;
-    const streakStatus = checkStreak(
-      message.createdAt,
-      tracker[user.id]?.lastCheckIn,
-    );
-    const currentStreak =
-      streakStatus === "increment"
-        ? (tracker[user.id]?.currentStreak || 0) + 1
-        : streakStatus === "reset"
-          ? 1
-          : tracker[user.id]?.currentStreak || 0; // same date
-    const longestStreak = Math.max(
-      currentStreak,
-      tracker[user.id]?.longestStreak || 0,
-    );
-
-    tracker[user.id] = {
-      count: (tracker[user.id]?.count || 0) + 1,
-      messages: [...(tracker[user.id]?.messages || []), message.cleanContent],
-      lastCheckIn: message.createdAt,
-      currentStreak,
-      longestStreak,
-      username: user.username,
-    };
-  });
+  const tracker: Record<string, CheckInTrackerData> = {};
+  for (const message of messageBuffer) {
+    recordCheckInMessage(tracker, message);
+  }
 
   const longestStreakLeaderboard = Object.entries(tracker).sort(
     (a, b) => b[1].longestStreak - a[1].longestStreak,

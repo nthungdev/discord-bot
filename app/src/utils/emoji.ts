@@ -20,10 +20,30 @@ const ENDING_CUSTOM_EMOJIS_PATTERN =
 const TRAILING_PUNCTUATION_PATTERN = /[.!?]/;
 
 /**
- * Resolves a single custom emoji name against the guild's emoji cache.
- * Returns null if the emoji has been deleted or is not found in the guild.
+ * Builds a single-pass name-to-emoji index for a guild's cached custom emojis.
+ * Returns null if the cache mock does not expose an iterable `.values()` method.
  */
-function resolveGuildEmoji(
+function buildGuildEmojiIndex(
+  guild: Guild,
+): Map<string, ResolvedCustomEmoji> | null {
+  if (typeof guild.emojis.cache.values !== "function") {
+    return null;
+  }
+  const index = new Map<string, ResolvedCustomEmoji>();
+  for (const emoji of guild.emojis.cache.values()) {
+    if (!emoji.name || index.has(emoji.name)) {
+      continue;
+    }
+    index.set(emoji.name, {
+      id: emoji.id,
+      name: emoji.name,
+      animated: Boolean(emoji.animated),
+    });
+  }
+  return index;
+}
+
+function resolveGuildEmojiFallback(
   guild: Guild,
   name: string,
 ): ResolvedCustomEmoji | null {
@@ -31,7 +51,6 @@ function resolveGuildEmoji(
   if (!found) {
     return null;
   }
-
   return {
     id: found.id,
     name: found.name ?? undefined,
@@ -75,11 +94,23 @@ export const getEmojiMap = (
     return {};
   }
 
+  const entries = Object.entries(emojis);
+  if (entries.length === 0) {
+    return {};
+  }
+
+  const emojiByName = buildGuildEmojiIndex(guild);
   const resolvedMap: Record<string, ResolvedCustomEmoji[]> = {};
-  for (const [standardEmoji, names] of Object.entries(emojis)) {
-    const resolved = names
-      .map((name) => resolveGuildEmoji(guild, name))
-      .filter((entry): entry is ResolvedCustomEmoji => entry !== null);
+  for (const [standardEmoji, names] of entries) {
+    const resolved: ResolvedCustomEmoji[] = [];
+    for (const name of names) {
+      const entry = emojiByName
+        ? (emojiByName.get(name) ?? null)
+        : resolveGuildEmojiFallback(guild, name);
+      if (entry) {
+        resolved.push(entry);
+      }
+    }
 
     if (resolved.length > 0) {
       resolvedMap[standardEmoji] = resolved;
@@ -89,6 +120,7 @@ export const getEmojiMap = (
   return resolvedMap;
 };
 
+const VARIATION_SELECTOR_16 = "\uFE0F";
 const VARIATION_SELECTOR_16_PATTERN = /\uFE0F/g;
 
 /**
@@ -96,7 +128,36 @@ const VARIATION_SELECTOR_16_PATTERN = /\uFE0F/g;
  * explicit emoji presentation (e.g. `❤` vs `❤️`) resolve consistently.
  */
 function stripVariationSelector16(value: string): string {
+  if (!value.includes(VARIATION_SELECTOR_16)) {
+    return value;
+  }
   return value.replace(VARIATION_SELECTOR_16_PATTERN, "");
+}
+
+function buildNormalizedEmojiLookup(
+  mapEntries: readonly [string, readonly EmojiMapEntry[]][],
+): Map<string, readonly EmojiMapEntry[]> {
+  const normalizedMap = new Map<string, readonly EmojiMapEntry[]>();
+  for (const [key, entries] of mapEntries) {
+    const normalizedKey = stripVariationSelector16(key);
+    if (!normalizedMap.has(normalizedKey)) {
+      normalizedMap.set(normalizedKey, entries);
+    }
+  }
+  return normalizedMap;
+}
+
+function lookupEmojiCandidates(
+  segment: string,
+  emojiMap: EmojiMap,
+  normalizedMap: ReadonlyMap<string, readonly EmojiMapEntry[]>,
+): readonly EmojiMapEntry[] | undefined {
+  const direct = emojiMap[segment];
+  if (direct) {
+    return direct;
+  }
+  const normalized = stripVariationSelector16(segment);
+  return normalizedMap.get(normalized);
 }
 
 /**
@@ -105,18 +166,20 @@ function stripVariationSelector16(value: string): string {
  * and falls back to Variation Selector-16 normalization (`❤` <-> `❤️`).
  */
 export const replaceEmojis = (text: string, emojiMap: EmojiMap): string => {
-  const normalizedMap = new Map<string, readonly EmojiMapEntry[]>();
-  for (const [key, entries] of Object.entries(emojiMap)) {
-    const normalizedKey = stripVariationSelector16(key);
-    if (!normalizedMap.has(normalizedKey)) {
-      normalizedMap.set(normalizedKey, entries);
-    }
+  if (!text) {
+    return text;
   }
+
+  const mapEntries = Object.entries(emojiMap);
+  if (mapEntries.length === 0) {
+    return text;
+  }
+
+  const normalizedMap = buildNormalizedEmojiLookup(mapEntries);
 
   let newText = "";
   for (const { segment } of GRAPHEME_SEGMENTER.segment(text)) {
-    const candidates =
-      emojiMap[segment] ?? normalizedMap.get(stripVariationSelector16(segment));
+    const candidates = lookupEmojiCandidates(segment, emojiMap, normalizedMap);
     if (candidates && candidates.length > 0) {
       const randomIndex = Math.floor(Math.random() * candidates.length);
       newText += formatCustomEmojiEntry(candidates[randomIndex]);

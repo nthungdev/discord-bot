@@ -1,4 +1,5 @@
 import type { Message } from "discord.js";
+import { LRUCache } from "lru-cache";
 import type { BotGuildConfig } from "../../config/types";
 import type { AddresseeEvaluationContext, AddresseeResult } from "./types";
 
@@ -11,6 +12,26 @@ export const BOT_COMMAND_PREFIXES = ["!", "/", "$", "~"] as const;
  * left to the Tier 2 classifier.
  */
 export const MIN_VOCATIVE_NAME_LENGTH = 3;
+const MAX_VOCATIVE_REGEX_CACHE_ENTRIES = 64;
+
+const vocativeRegexCache = new LRUCache<string, RegExp>({
+  max: MAX_VOCATIVE_REGEX_CACHE_ENTRIES,
+});
+
+function getVocativeRegex(namePattern: string): RegExp {
+  const cached = vocativeRegexCache.get(namePattern);
+  if (cached) {
+    return cached;
+  }
+  // The greeting needs a separator so "hijarvis" is not read as "hi" + "jarvis".
+  // Unicode-aware boundary: `\b` is ASCII-only and fails on names ending in letters like "ồ".
+  const compiled = new RegExp(
+    `^(?:(?:hey|hi|hello|ok|yo)[\\s,]+)?(?:${namePattern})(?![\\p{L}\\p{N}_])`,
+    "iu",
+  );
+  vocativeRegexCache.set(namePattern, compiled);
+  return compiled;
+}
 
 /**
  * Escapes regex special characters in dynamic strings like bot names.
@@ -179,13 +200,7 @@ export function isVocativeAddressing(
   }
 
   const namePattern = names.join("|");
-  // The greeting needs a separator so "hijarvis" is not read as "hi" + "jarvis".
-  // Unicode-aware boundary: `\b` is ASCII-only and fails on names ending in letters like "ồ".
-  const vocativeRegex = new RegExp(
-    `^(?:(?:hey|hi|hello|ok|yo)[\\s,]+)?(?:${namePattern})(?![\\p{L}\\p{N}_])`,
-    "iu",
-  );
-  return vocativeRegex.test(content.trim());
+  return getVocativeRegex(namePattern).test(content.trim());
 }
 
 /**
