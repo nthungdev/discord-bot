@@ -1,7 +1,26 @@
 import { createItem, readItems, updateItem } from "@directus/sdk";
+import { LRUCache } from "lru-cache";
 import type { UserProfile } from "../../domain/models/user-profile";
 import type { IUserProfileRepository } from "../../domain/repositories/user-profile.repository";
 import { directusClient } from "./client";
+import type { DirectusUserProfileRaw } from "./types";
+
+export const MAX_USER_PROFILE_FALLBACK_CACHE_ENTRIES = 1000;
+
+function mapRawToUserProfile(raw: DirectusUserProfileRaw): UserProfile {
+  return {
+    userId: raw.user_id,
+    optOutRoast: Boolean(raw.opt_out_roast),
+    optedOutGuildIds: Array.isArray(raw.opted_out_guild_ids)
+      ? raw.opted_out_guild_ids
+      : [],
+    reputationScore: raw.reputation_score ?? 1000,
+    riotId: raw.riot_id ?? undefined,
+    riotRegion: raw.riot_region ?? undefined,
+    riotPuuid: raw.riot_puuid ?? undefined,
+    lastKnownMatchId: raw.last_known_match_id ?? undefined,
+  };
+}
 
 async function clearProfileOptOutItem(
   item: import("./types").DirectusUserProfileRaw,
@@ -163,19 +182,7 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
         return this.inMemoryFallback.get(userId) ?? null;
       }
 
-      const raw = items[0];
-      const profile: UserProfile = {
-        userId: raw.user_id,
-        optOutRoast: Boolean(raw.opt_out_roast),
-        optedOutGuildIds: Array.isArray(raw.opted_out_guild_ids)
-          ? raw.opted_out_guild_ids
-          : [],
-        reputationScore: raw.reputation_score ?? 1000,
-        riotId: raw.riot_id ?? undefined,
-        riotRegion: raw.riot_region ?? undefined,
-        riotPuuid: raw.riot_puuid ?? undefined,
-        lastKnownMatchId: raw.last_known_match_id ?? undefined,
-      };
+      const profile = mapRawToUserProfile(items[0]);
       this.inMemoryFallback.set(userId, profile);
       return profile;
     } catch (error) {
@@ -187,7 +194,9 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
     }
   }
 
-  private inMemoryFallback = new Map<string, UserProfile>();
+  private inMemoryFallback = new LRUCache<string, UserProfile>({
+    max: MAX_USER_PROFILE_FALLBACK_CACHE_ENTRIES,
+  });
 
   async linkRiotAccount(
     userId: string,
@@ -195,19 +204,6 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
     region: string,
     puuid: string,
   ): Promise<void> {
-    const existing = (await this.getProfile(userId)) ?? {
-      userId,
-      optOutRoast: false,
-      reputationScore: 1000,
-    };
-
-    const updated: UserProfile = {
-      ...existing,
-      riotId,
-      riotRegion: region,
-      riotPuuid: puuid,
-    };
-
     try {
       const items = await directusClient.request(
         readItems("bot_user_profiles", {
@@ -216,7 +212,16 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
         }),
       );
 
-      const profileId = items?.[0]?.id;
+      const raw = items?.[0];
+      const profileId = raw?.id;
+      const existing: UserProfile = raw
+        ? mapRawToUserProfile(raw)
+        : (this.inMemoryFallback.get(userId) ?? {
+            userId,
+            optOutRoast: false,
+            reputationScore: 1000,
+          });
+
       const payload = {
         riot_id: riotId,
         riot_region: region,
@@ -237,7 +242,12 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
           }),
         );
       }
-      this.inMemoryFallback.set(userId, updated);
+      this.inMemoryFallback.set(userId, {
+        ...existing,
+        riotId,
+        riotRegion: region,
+        riotPuuid: puuid,
+      });
     } catch (error) {
       console.error(
         `[UserProfileRepo] Failed to save Riot link to Directus for ${userId}:`,
@@ -248,8 +258,6 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
   }
 
   async unlinkRiotAccount(userId: string): Promise<void> {
-    const existing = await this.getProfile(userId);
-
     try {
       const items = await directusClient.request(
         readItems("bot_user_profiles", {
@@ -258,7 +266,8 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
         }),
       );
 
-      const profileId = items?.[0]?.id;
+      const raw = items?.[0];
+      const profileId = raw?.id;
       if (profileId) {
         await directusClient.request(
           updateItem("bot_user_profiles", profileId, {
@@ -269,12 +278,17 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
           }),
         );
       }
+      const existing = raw
+        ? mapRawToUserProfile(raw)
+        : this.inMemoryFallback.get(userId);
       if (existing) {
-        existing.riotId = undefined;
-        existing.riotRegion = undefined;
-        existing.riotPuuid = undefined;
-        existing.lastKnownMatchId = undefined;
-        this.inMemoryFallback.set(userId, existing);
+        this.inMemoryFallback.set(userId, {
+          ...existing,
+          riotId: undefined,
+          riotRegion: undefined,
+          riotPuuid: undefined,
+          lastKnownMatchId: undefined,
+        });
       }
     } catch (error) {
       console.error(
@@ -304,8 +318,6 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
   }
 
   async setLastKnownMatchId(userId: string, matchId: string): Promise<void> {
-    const profile = await this.getProfile(userId);
-
     try {
       const items = await directusClient.request(
         readItems("bot_user_profiles", {
@@ -314,7 +326,8 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
         }),
       );
 
-      const profileId = items?.[0]?.id;
+      const raw = items?.[0];
+      const profileId = raw?.id;
       if (profileId) {
         await directusClient.request(
           updateItem("bot_user_profiles", profileId, {
@@ -322,9 +335,14 @@ export class DirectusUserProfileRepository implements IUserProfileRepository {
           }),
         );
       }
+      const profile = raw
+        ? mapRawToUserProfile(raw)
+        : this.inMemoryFallback.get(userId);
       if (profile) {
-        profile.lastKnownMatchId = matchId;
-        this.inMemoryFallback.set(userId, profile);
+        this.inMemoryFallback.set(userId, {
+          ...profile,
+          lastKnownMatchId: matchId,
+        });
       }
     } catch (error) {
       console.error(

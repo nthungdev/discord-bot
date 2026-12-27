@@ -832,22 +832,43 @@ describe("Directus Repositories", () => {
       );
     });
 
-    it("should persist linkRiotAccount to Directus and rethrow on error", async () => {
+    it("should persist linkRiotAccount to Directus with a single lookup and rethrow on error", async () => {
       const mockRequest = vi
         .spyOn(directusClient, "request")
-        .mockResolvedValueOnce([{ id: "prof-1", user_id: "user-riot" }]) // getProfile
         .mockResolvedValueOnce([{ id: "prof-1", user_id: "user-riot" }]) // link query
         .mockResolvedValueOnce({}); // link update
 
       const repo = new DirectusUserProfileRepository();
       await repo.linkRiotAccount("user-riot", "TenZ#NA1", "na", "puuid-123");
-      expect(mockRequest).toHaveBeenCalledTimes(3);
+      expect(mockRequest).toHaveBeenCalledTimes(2);
 
       // Verify failure rethrow
       mockRequest.mockRejectedValue(new Error("Directus write failed"));
       await expect(
         repo.linkRiotAccount("user-fail", "Fail#NA1", "na", "puuid-fail"),
       ).rejects.toThrow("Directus write failed");
+    });
+
+    it("should bound the inMemoryFallback cache across many unique users", async () => {
+      vi.spyOn(directusClient, "request").mockImplementation(async () => [
+        {
+          id: "prof-x",
+          user_id: "u",
+          opt_out_roast: false,
+          opted_out_guild_ids: [],
+          reputation_score: 1000,
+        },
+      ]);
+
+      const repo = new DirectusUserProfileRepository();
+      for (let i = 0; i < 1200; i++) {
+        await repo.getProfile(`user-${i}`);
+      }
+
+      const fallbackCache = (
+        repo as unknown as { inMemoryFallback: { size: number } }
+      ).inMemoryFallback;
+      expect(fallbackCache.size).toBeLessThanOrEqual(1000);
     });
   });
 
