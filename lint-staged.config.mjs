@@ -1,5 +1,5 @@
 const config = {
-  "*.{js,ts,jsx,tsx,css,json}": [
+  "*.{js,mjs,cjs,ts,jsx,tsx,css,json}": [
     "biome check --write --no-errors-on-unmatched",
   ],
   "app/**/*.{ts,tsx}": () => "pnpm --filter chat-bot-app typecheck",
