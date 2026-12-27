@@ -668,5 +668,19 @@ describe("VoiceBouncerCapability", () => {
       expect(mockDisconnect).not.toHaveBeenCalled();
       expect(mockSetChannel).not.toHaveBeenCalled();
     });
+
+    it("should bound userTagCache across many unique users", async () => {
+      for (let i = 0; i < 1200; i++) {
+        await capability.resolveUserPrimaryGuild({
+          id: `user-cap-${i}`,
+          primaryGuild: null,
+          fetch: vi.fn().mockResolvedValue({ primaryGuild: null }),
+        } as unknown as User);
+      }
+      const internal = capability as unknown as {
+        userTagCache: { size: number };
+      };
+      expect(internal.userTagCache.size).toBeLessThanOrEqual(1000);
+    });
   });
 });
