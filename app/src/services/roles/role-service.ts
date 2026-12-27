@@ -335,8 +335,13 @@ export class RoleService {
 
     let inFlight = this.inFlightGuildLoads.get(guildId);
     if (!inFlight) {
-      inFlight = (async () => {
+      let loadPromise!: Promise<void>;
+      loadPromise = (async () => {
         const panels = await this.store.getPanelsByGuild(guildId);
+        // Discard stale results if cache was invalidated while this load was in flight
+        if (this.inFlightGuildLoads.get(guildId) !== loadPromise) {
+          return;
+        }
         if (!Array.isArray(panels)) {
           return;
         }
@@ -348,9 +353,12 @@ export class RoleService {
         }
         this.loadedGuilds.add(guildId);
       })().finally(() => {
-        this.inFlightGuildLoads.delete(guildId);
+        if (this.inFlightGuildLoads.get(guildId) === loadPromise) {
+          this.inFlightGuildLoads.delete(guildId);
+        }
       });
-      this.inFlightGuildLoads.set(guildId, inFlight);
+      this.inFlightGuildLoads.set(guildId, loadPromise);
+      inFlight = loadPromise;
     }
     await inFlight;
   }
@@ -374,7 +382,6 @@ export class RoleService {
     const panel = await this.store.getPanelByMessageId(guildId, messageId);
     if (panel && panel.type === "emoji" && panel.messageId) {
       this.knownPanelMessageIds.add(panel.messageId);
-      this.loadedGuilds.add(guildId);
     }
     return panel;
   }

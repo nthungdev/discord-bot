@@ -1104,5 +1104,92 @@ describe("RoleService", () => {
       expect(mockStore.getPanelsByGuild).toHaveBeenCalledTimes(1);
       expect(mockStore.getPanelByMessageId).not.toHaveBeenCalled();
     });
+
+    it("should discard stale in-flight load results after cache invalidation", async () => {
+      let resolveStaleLoad!: (panels: RolePanel[]) => void;
+      const staleLoadPromise = new Promise<RolePanel[]>((resolve) => {
+        resolveStaleLoad = resolve;
+      });
+
+      const newPanel: RolePanel = {
+        ...sampleEmojiPanel,
+        id: "new-emoji-panel",
+        messageId: "msg-new-panel",
+      };
+
+      vi.mocked(mockStore.getPanelsByGuild)
+        .mockReturnValueOnce(staleLoadPromise)
+        .mockResolvedValueOnce([newPanel]);
+      vi.mocked(mockStore.getPanelByMessageId).mockResolvedValue(newPanel);
+
+      const firstLookup = roleService.getPanelForReaction(
+        "guild-race",
+        "msg-old",
+      );
+
+      // Cache is invalidated while the first load is still pending
+      roleService.invalidateGuildPanelCache("guild-race");
+
+      // Stale load resolves with empty pre-invalidation data
+      resolveStaleLoad([]);
+      await firstLookup;
+
+      // Subsequent reaction on the newly created panel must reload instead of being negative-cached
+      const resolvedPanel = await roleService.getPanelForReaction(
+        "guild-race",
+        "msg-new-panel",
+      );
+      expect(resolvedPanel).toEqual(newPanel);
+      expect(mockStore.getPanelsByGuild).toHaveBeenCalledTimes(2);
+    });
+
+    it("should not let a stale load delete a newer in-flight load started after invalidation", async () => {
+      let resolveStaleLoad!: (panels: RolePanel[]) => void;
+      let resolveFreshLoad!: (panels: RolePanel[]) => void;
+      const staleLoadPromise = new Promise<RolePanel[]>((resolve) => {
+        resolveStaleLoad = resolve;
+      });
+      const freshLoadPromise = new Promise<RolePanel[]>((resolve) => {
+        resolveFreshLoad = resolve;
+      });
+
+      const freshPanel: RolePanel = {
+        ...sampleEmojiPanel,
+        id: "fresh-panel",
+        messageId: "msg-fresh",
+      };
+
+      vi.mocked(mockStore.getPanelsByGuild)
+        .mockReturnValueOnce(staleLoadPromise)
+        .mockReturnValueOnce(freshLoadPromise);
+      vi.mocked(mockStore.getPanelByMessageId).mockResolvedValue(freshPanel);
+
+      const staleCaller = roleService.getPanelForReaction(
+        "guild-overlap",
+        "msg-fresh",
+      );
+
+      roleService.invalidateGuildPanelCache("guild-overlap");
+
+      // Start a fresh load after invalidation, then let the stale load finish first
+      const freshCaller1 = roleService.getPanelForReaction(
+        "guild-overlap",
+        "msg-fresh",
+      );
+      resolveStaleLoad([]);
+      await staleCaller;
+
+      // A concurrent caller arriving while freshLoadPromise is still pending should share it
+      const freshCaller2 = roleService.getPanelForReaction(
+        "guild-overlap",
+        "msg-fresh",
+      );
+      expect(mockStore.getPanelsByGuild).toHaveBeenCalledTimes(2);
+
+      resolveFreshLoad([freshPanel]);
+      const [panel1, panel2] = await Promise.all([freshCaller1, freshCaller2]);
+      expect(panel1).toEqual(freshPanel);
+      expect(panel2).toEqual(freshPanel);
+    });
   });
 });
