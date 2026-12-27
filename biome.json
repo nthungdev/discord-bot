@@ -9,11 +9,11 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
-      "!node_modules",
+      "!**/node_modules",
       "!.vscode",
-      "!dist",
-      "!build",
-      "!coverage",
+      "!**/dist",
+      "!**/build",
+      "!**/coverage",
       "!**/*.d.ts"
     ]
   },
@@ -71,5 +71,15 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["web/**"],
+      "linter": {
+        "domains": {
+          "react": "recommended"
+        }
+      }
+    }
+  ]
 }

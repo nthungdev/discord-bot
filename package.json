@@ -7,7 +7,13 @@
     "build": "pnpm --filter chat-bot-app build && pnpm --filter discord-bot-web build",
     "typecheck": "pnpm --filter chat-bot-app typecheck && pnpm --filter discord-bot-web build",
     "test": "pnpm --filter chat-bot-app test",
-    "lint": "pnpm --filter chat-bot-app lint",
-    "format": "pnpm --filter chat-bot-app format"
+    "lint": "pnpm --filter chat-bot-app lint && pnpm --filter discord-bot-web lint",
+    "format": "pnpm --filter chat-bot-app format && pnpm --filter discord-bot-web format",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.2.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.4"
   }
 }
