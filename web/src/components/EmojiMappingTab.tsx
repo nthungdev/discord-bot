@@ -306,6 +306,56 @@ function EmojiMappingToolbar({
   );
 }
 
+interface EmojiViewFilterState {
+  viewMode: ViewMode;
+  activeFilter: EmojiFilter;
+  searchQuery: string;
+  lastClickedIndex: number | null;
+}
+
+function useEmojiViewFilters() {
+  const [state, setState] = useState<EmojiViewFilterState>({
+    viewMode: "custom",
+    activeFilter: "all",
+    searchQuery: "",
+    lastClickedIndex: null,
+  });
+
+  const setViewMode = useCallback((viewMode: ViewMode) => {
+    setState((prev) => ({ ...prev, viewMode, lastClickedIndex: null }));
+  }, []);
+
+  const setActiveFilter = useCallback((activeFilter: EmojiFilter) => {
+    setState((prev) => ({ ...prev, activeFilter, lastClickedIndex: null }));
+  }, []);
+
+  const setSearchQuery = useCallback((searchQuery: string) => {
+    setState((prev) => ({ ...prev, searchQuery, lastClickedIndex: null }));
+  }, []);
+
+  const setLastClickedIndex = useCallback((lastClickedIndex: number | null) => {
+    setState((prev) => ({ ...prev, lastClickedIndex }));
+  }, []);
+
+  const resetFilters = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      activeFilter: "all",
+      searchQuery: "",
+      lastClickedIndex: null,
+    }));
+  }, []);
+
+  return {
+    ...state,
+    setViewMode,
+    setActiveFilter,
+    setSearchQuery,
+    setLastClickedIndex,
+    resetFilters,
+  };
+}
+
 export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
   guild,
   canManage,
@@ -334,12 +384,19 @@ export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
 
-  const [viewMode, setViewMode] = useState<ViewMode>("custom");
-  const [activeFilter, setActiveFilter] = useState<EmojiFilter>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const {
+    viewMode,
+    activeFilter,
+    searchQuery,
+    lastClickedIndex,
+    setViewMode: handleSetViewMode,
+    setActiveFilter: handleSetActiveFilter,
+    setSearchQuery: handleSetSearchQuery,
+    setLastClickedIndex,
+    resetFilters,
+  } = useEmojiViewFilters();
 
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
-  const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
 
   const [aiScope, setAiScope] = useState<EmojiAiSuggestScope>("unmapped");
   const [aiLoading, setAiLoading] = useState<boolean>(false);
@@ -405,11 +462,9 @@ export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
     setActionError(null);
     setStatusMessage(null);
     setSelectedNames(new Set());
-    setLastClickedIndex(null);
     setAiDrafts({});
     setHasUnsaved(false);
-    setActiveFilter("all");
-    setSearchQuery("");
+    resetFilters();
 
     try {
       const res = await api.getGuildEmojis(guild.id);
@@ -426,7 +481,7 @@ export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [guild.id]);
+  }, [guild.id, resetFilters]);
 
   useEffect(() => {
     void fetchGuildEmojis();
@@ -491,21 +546,6 @@ export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
     [filteredCustomItems],
   );
 
-  const handleSetViewMode = (mode: ViewMode) => {
-    setViewMode(mode);
-    setLastClickedIndex(null);
-  };
-
-  const handleSetActiveFilter = (filter: EmojiFilter) => {
-    setActiveFilter(filter);
-    setLastClickedIndex(null);
-  };
-
-  const handleSetSearchQuery = (query: string) => {
-    setSearchQuery(query);
-    setLastClickedIndex(null);
-  };
-
   useEffect(() => {
     const visibleSet = new Set(visibleSelectableNames);
     setSelectedNames((prev) => {
@@ -553,7 +593,13 @@ export const EmojiMappingTab: React.FC<EmojiMappingTabProps> = ({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [canManage, selectedNames.size, viewMode, selectAllVisible]);
+  }, [
+    canManage,
+    selectedNames.size,
+    viewMode,
+    selectAllVisible,
+    setLastClickedIndex,
+  ]);
 
   const toggleCardSelection = (
     name: string,
