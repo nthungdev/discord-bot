@@ -300,11 +300,15 @@ function canTransitionDisplay(): boolean {
   probe.style.cssText =
     "transition: display 1s allow-discrete !important; display: block;";
   document.body.appendChild(probe);
-  getComputedStyle(probe).display;
-  probe.style.display = "none";
-  supportsDisplayTransitionCache = getComputedStyle(probe).display === "block";
-  probe.remove();
-  return supportsDisplayTransitionCache;
+  try {
+    getComputedStyle(probe).display;
+    probe.style.display = "none";
+    supportsDisplayTransitionCache =
+      getComputedStyle(probe).display === "block";
+    return supportsDisplayTransitionCache;
+  } finally {
+    probe.remove();
+  }
 }
 
 function supportsTopLayerExit(): boolean {
