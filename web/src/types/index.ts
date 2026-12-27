@@ -25,7 +25,12 @@ export interface UserSession {
 }
 
 export type BotType = "chatBot" | "policeBot" | "custom";
-export type BotLifecycleStatus = "STOPPED" | "INITIALIZING" | "ONLINE" | "RECONNECTING" | "ERROR";
+export type BotLifecycleStatus =
+  | "STOPPED"
+  | "INITIALIZING"
+  | "ONLINE"
+  | "RECONNECTING"
+  | "ERROR";
 
 export interface BotCapabilitySummary {
   id: string;
@@ -78,7 +83,13 @@ export interface DashboardStats {
 export interface ActivityLogEvent {
   id: string;
   timestamp: number;
-  type: "message_received" | "bot_replied" | "moderation_action" | "command_executed" | "bot_status_changed" | "error";
+  type:
+    | "message_received"
+    | "bot_replied"
+    | "moderation_action"
+    | "command_executed"
+    | "bot_status_changed"
+    | "error";
   botId: string;
   guildId?: string;
   channelId?: string;
@@ -204,4 +215,3 @@ export interface AiEmojiSuggestResponse {
   suggestions: EmojiAiSuggestion[];
   analyzedCount: number;
 }
-

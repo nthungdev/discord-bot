@@ -32,7 +32,9 @@ async function request<T>(
 
   const data = await res.json();
   if (!res.ok || data.ok === false) {
-    throw new Error(data.message || `API request failed with status ${res.status}`);
+    throw new Error(
+      data.message || `API request failed with status ${res.status}`,
+    );
   }
   return data;
 }
@@ -40,15 +42,19 @@ async function request<T>(
 export const api = {
   // Auth
   getMe: () => request<{ ok: boolean; session: UserSession }>("/auth/me"),
-  getLoginUrl: () => request<{ ok: boolean; authUrl: string }>("/auth/discord/login"),
+  getLoginUrl: () =>
+    request<{ ok: boolean; authUrl: string }>("/auth/discord/login"),
   logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
 
   // Dashboard
-  getStats: () => request<{ ok: boolean; stats: DashboardStats }>("/dashboard/stats"),
+  getStats: () =>
+    request<{ ok: boolean; stats: DashboardStats }>("/dashboard/stats"),
 
   // Guilds & Servers
   getGuilds: () =>
-    request<{ ok: boolean; guilds: JoinedGuildDetail[]; inviteUrl: string }>("/guilds"),
+    request<{ ok: boolean; guilds: JoinedGuildDetail[]; inviteUrl: string }>(
+      "/guilds",
+    ),
   getInviteUrl: () =>
     request<{ ok: boolean; inviteUrl: string }>("/guilds/invite-url"),
   getGuildConfig: (guildId: string, botId?: string) => {
@@ -108,7 +114,8 @@ export const api = {
 
   // Bots
   getBots: () => request<{ ok: boolean; bots: BotRuntimeMetrics[] }>("/bots"),
-  getBot: (id: string) => request<{ ok: boolean; bot: BotRuntimeMetrics }>(`/bots/${id}`),
+  getBot: (id: string) =>
+    request<{ ok: boolean; bot: BotRuntimeMetrics }>(`/bots/${id}`),
   startBot: (id = "bot") =>
     request<{ ok: boolean }>(`/bots/${id}/start`, { method: "POST" }),
   stopBot: (id = "bot") =>
@@ -127,7 +134,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify(botData),
     }),
-
 
   // Config
   getConfig: (): Promise<ConfigResponse> => request<ConfigResponse>("/config"),

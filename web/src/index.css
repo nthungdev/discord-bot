@@ -101,26 +101,30 @@ dialog.emoji-dialog::backdrop {
 dialog.emoji-dialog[open]:where(:not([data-closing])) {
   opacity: 1;
 
-  @starting-style {
-    opacity: 0;
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     transform: scale(1);
-
-    @starting-style {
-      transform: scale(0.94);
-    }
   }
 
   &::backdrop {
     background-color: rgb(0 0 0 / 0.6);
     backdrop-filter: blur(3px);
+  }
+}
 
-    @starting-style {
-      background-color: rgb(0 0 0 / 0);
-      backdrop-filter: blur(0px);
+@starting-style {
+  dialog.emoji-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.emoji-dialog[open]:where(:not([data-closing])) {
+      transform: scale(0.94);
     }
+  }
+
+  dialog.emoji-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgb(0 0 0 / 0);
+    backdrop-filter: blur(0px);
   }
 }
 
