@@ -34,5 +34,10 @@
 **/values.dev.yaml
 **/build
 **/dist
+**/coverage
+**/tests
+**/__tests__
+**/*.test.ts
+**/*.spec.ts
 LICENSE
 README.md
