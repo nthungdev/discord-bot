@@ -1,11 +1,18 @@
+import { LRUCache } from "lru-cache";
 import {
   DEFAULT_CALLER_COOLDOWN_SECONDS,
   DEFAULT_TARGET_SHIELD_SECONDS,
 } from "./types";
 
+export const MAX_ROAST_COOLDOWN_ENTRIES = 5000;
+
 export class RoastCooldownManager {
-  private lastInvokedAtByCaller = new Map<string, number>();
-  private lastRoastedAtByTarget = new Map<string, number>();
+  private lastInvokedAtByCaller = new LRUCache<string, number>({
+    max: MAX_ROAST_COOLDOWN_ENTRIES,
+  });
+  private lastRoastedAtByTarget = new LRUCache<string, number>({
+    max: MAX_ROAST_COOLDOWN_ENTRIES,
+  });
 
   private getCallerKey(guildId: string, callerId: string): string {
     return `${guildId}:${callerId}`;
@@ -40,6 +47,7 @@ export class RoastCooldownManager {
       return { onCooldown: true, remainingSeconds };
     }
 
+    this.lastInvokedAtByCaller.delete(key);
     return { onCooldown: false, remainingSeconds: 0 };
   }
 
@@ -68,6 +76,7 @@ export class RoastCooldownManager {
       return { isShielded: true, remainingSeconds };
     }
 
+    this.lastRoastedAtByTarget.delete(key);
     return { isShielded: false, remainingSeconds: 0 };
   }
 

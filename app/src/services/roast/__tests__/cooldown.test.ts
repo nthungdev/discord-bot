@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { RoastCooldownManager } from "../cooldown";
+import { MAX_ROAST_COOLDOWN_ENTRIES, RoastCooldownManager } from "../cooldown";
 
 describe("RoastCooldownManager", () => {
   let manager: RoastCooldownManager;
@@ -70,6 +70,22 @@ describe("RoastCooldownManager", () => {
       expect(
         manager.checkTargetShield("guild-1", "target-1", 300).isShielded,
       ).toBe(false);
+    });
+
+    it("should cap stored cooldown and shield entries at MAX_ROAST_COOLDOWN_ENTRIES", () => {
+      for (let i = 0; i < MAX_ROAST_COOLDOWN_ENTRIES + 50; i++) {
+        manager.recordRoast("guild-1", `caller-${i}`, `target-${i}`);
+      }
+      const internal = manager as unknown as {
+        lastInvokedAtByCaller: { size: number };
+        lastRoastedAtByTarget: { size: number };
+      };
+      expect(internal.lastInvokedAtByCaller.size).toBeLessThanOrEqual(
+        MAX_ROAST_COOLDOWN_ENTRIES,
+      );
+      expect(internal.lastRoastedAtByTarget.size).toBeLessThanOrEqual(
+        MAX_ROAST_COOLDOWN_ENTRIES,
+      );
     });
   });
 });
