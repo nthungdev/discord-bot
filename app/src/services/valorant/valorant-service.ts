@@ -113,13 +113,15 @@ export class ValorantService {
   }
 
   /**
-   * Fetches full personal stats summary and AI performance coach analysis.
+   * Fetches full personal stats summary and optional AI performance coach analysis.
    */
   async getPersonalSummary(
     userId: string,
     period: "recent_20" | "current_act" | "all_time" = "recent_20",
     mode = "competitive",
+    options: { includeAiCoaching?: boolean } = {},
   ): Promise<ValorantPersonalSummary> {
+    const { includeAiCoaching = true } = options;
     const linked = await this.getLinkedProfile(userId);
     if (!linked) {
       throw new UserNotLinkedError(userId);
@@ -167,8 +169,10 @@ export class ValorantService {
       realNetRrDelta,
     );
 
-    summary.aiCoachVerdict =
-      await this.aiCoach.generatePersonalCoaching(summary);
+    if (includeAiCoaching) {
+      summary.aiCoachVerdict =
+        await this.aiCoach.generatePersonalCoaching(summary);
+    }
     return summary;
   }
 
@@ -180,8 +184,12 @@ export class ValorantService {
     user2Id: string,
   ): Promise<ValorantComparisonData> {
     const [player1, player2] = await Promise.all([
-      this.getPersonalSummary(user1Id),
-      this.getPersonalSummary(user2Id),
+      this.getPersonalSummary(user1Id, "recent_20", "competitive", {
+        includeAiCoaching: false,
+      }),
+      this.getPersonalSummary(user2Id, "recent_20", "competitive", {
+        includeAiCoaching: false,
+      }),
     ]);
 
     const deltas = calculateComparisonDeltas(player1, player2);

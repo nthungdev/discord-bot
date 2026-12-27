@@ -318,7 +318,12 @@ async function handleProfileSubcommand(
 
   try {
     const service = getValorantService();
-    const summary = await service.getPersonalSummary(targetUser.id);
+    const summary = await service.getPersonalSummary(
+      targetUser.id,
+      "recent_20",
+      "competitive",
+      { includeAiCoaching: false },
+    );
     const embed = ValorantCardBuilder.buildProfileEmbed(summary);
     await interaction.editReply({ embeds: [embed] });
   } catch (err: unknown) {

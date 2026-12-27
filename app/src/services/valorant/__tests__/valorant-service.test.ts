@@ -130,9 +130,12 @@ describe("ValorantService", () => {
       setLastKnownMatchId: vi.fn(),
     };
 
+    const aiCoach = new ValorantAiCoach();
+    const personalCoachSpy = vi.spyOn(aiCoach, "generatePersonalCoaching");
+
     const service = new ValorantService(
       new RiotClientAdapter(""),
-      new ValorantAiCoach(),
+      aiCoach,
       mockRepo,
     );
 
@@ -142,5 +145,42 @@ describe("ValorantService", () => {
     expect(comparison.player2.gameName).toBe("P2");
     expect(comparison.deltas).toBeDefined();
     expect(comparison.aiVerdict?.verdict).toBeDefined();
+    expect(personalCoachSpy).not.toHaveBeenCalled();
+  });
+
+  it("should skip AI coaching when includeAiCoaching is false", async () => {
+    const mockRepo: IUserProfileRepository = {
+      isOptedOut: vi.fn(),
+      setOptOut: vi.fn(),
+      getProfile: vi.fn(),
+      clearOptOuts: vi.fn(),
+      linkRiotAccount: vi.fn(),
+      unlinkRiotAccount: vi.fn(),
+      getRiotProfile: vi.fn().mockResolvedValue({
+        riotId: "Hung#VN1",
+        region: "ap",
+        puuid: "mock-puuid-hung-vn1",
+      }),
+      setLastKnownMatchId: vi.fn(),
+    };
+
+    const aiCoach = new ValorantAiCoach();
+    const personalCoachSpy = vi.spyOn(aiCoach, "generatePersonalCoaching");
+    const service = new ValorantService(
+      new RiotClientAdapter(""),
+      aiCoach,
+      mockRepo,
+    );
+
+    const summary = await service.getPersonalSummary(
+      "user-1",
+      "recent_20",
+      "competitive",
+      { includeAiCoaching: false },
+    );
+
+    expect(summary.gameName).toBe("Hung");
+    expect(summary.aiCoachVerdict).toBeUndefined();
+    expect(personalCoachSpy).not.toHaveBeenCalled();
   });
 });

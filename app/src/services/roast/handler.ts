@@ -135,12 +135,13 @@ export async function executeRoast(
 
   try {
     const guild = interaction.guild;
-    const targetMember = await resolveGuildMember(guild, targetUser.id);
+    const [targetMember, recentMessages] = await Promise.all([
+      resolveGuildMember(guild, targetUser.id),
+      interaction.channel?.isTextBased()
+        ? fetchTargetRecentMessages(interaction.channel, targetUser.id)
+        : Promise.resolve<string[]>([]),
+    ]);
     const targetActor = buildTargetActor(targetMember, targetUser);
-
-    const recentMessages = interaction.channel?.isTextBased()
-      ? await fetchTargetRecentMessages(interaction.channel, targetUser.id)
-      : [];
 
     const effectiveIntensity = clampIntensity(
       requestedIntensity,
