@@ -1,16 +1,19 @@
 current_branch=$(git branch --show-current 2>/dev/null)
+head_sha=$(git rev-parse HEAD 2>/dev/null)
 
-if git rev-parse --verify "@{upstream}" >/dev/null 2>&1; then
-  target_ref="@{upstream}"
-elif [ -n "$current_branch" ] && git rev-parse --verify "origin/$current_branch" >/dev/null 2>&1; then
-  target_ref="origin/$current_branch"
-elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-  target_ref="origin/main"
-elif git rev-parse --verify origin/HEAD >/dev/null 2>&1; then
-  target_ref="origin/HEAD"
-else
-  target_ref=""
-fi
+pick_diff_ref() {
+  for candidate in "$@"; do
+    [ -z "$candidate" ] && continue
+    candidate_sha=$(git rev-parse --verify "$candidate" 2>/dev/null) || continue
+    if [ "$candidate_sha" != "$head_sha" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+target_ref=$(pick_diff_ref "@{upstream}" "${current_branch:+origin/$current_branch}" "origin/main" "origin/HEAD" || true)
 
 timeout_args="--testTimeout=30000 --hookTimeout=30000 --passWithNoTests"
 
