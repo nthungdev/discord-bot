@@ -153,7 +153,6 @@ async function executePoliceGeneration(
     guildId: message.guildId,
     systemInstruction,
   });
-  await genAi.init();
 
   return await generateChatMessageWithGenAi(
     genAi,
@@ -424,8 +423,8 @@ ${censoredMessage
     console.log({ censoredMessage, quotedContent, violations });
     await message.reply(quotedContent);
     await Promise.all([
-      await message.delete(),
-      await message.channel.send(censoredComment),
+      message.delete(),
+      message.channel.send(censoredComment),
     ]);
     await message.channel.send(getRandomPoliceGif());
   }
@@ -506,7 +505,6 @@ ${censoredMessage
       systemInstruction,
       membersInstruction: " ",
     });
-    await genAi.init();
     const { content } = await generateChatMessageWithGenAi(
       genAi,
       { text: promptText },

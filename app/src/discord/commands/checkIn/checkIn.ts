@@ -84,7 +84,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       guildId: interaction.guildId,
       botId: "chatBot",
     });
-    await genAi.init();
     const { content } = await generateChatMessageWithGenAi(
       genAi,
       prompt,

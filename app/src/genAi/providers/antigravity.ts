@@ -207,6 +207,19 @@ export function resolveAgyCommand(configuredCommand?: string): string {
   return "agy";
 }
 
+export const AGY_VERIFY_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const verifiedAgyCommands = new Map<string, number>();
+const inFlightAgyVerifications = new Map<string, Promise<string>>();
+
+/**
+ * Clears cached executable verification results (primarily for testing).
+ */
+export function resetAgyVerificationCache(): void {
+  verifiedAgyCommands.clear();
+  inFlightAgyVerifications.clear();
+}
+
 /**
  * Verifies that the Antigravity binary is runnable by checking '--version'.
  */
@@ -220,6 +233,31 @@ export function verifyAgyExecutable(command: string): Promise<string> {
       resolve(stdout.trim());
     });
   });
+}
+
+async function verifyAgyExecutableCached(command: string): Promise<void> {
+  const verifiedUntil = verifiedAgyCommands.get(command);
+  if (verifiedUntil !== undefined && verifiedUntil > Date.now()) {
+    return;
+  }
+
+  let inFlight = inFlightAgyVerifications.get(command);
+  if (!inFlight) {
+    inFlight = verifyAgyExecutable(command)
+      .then((version) => {
+        verifiedAgyCommands.set(command, Date.now() + AGY_VERIFY_CACHE_TTL_MS);
+        return version;
+      })
+      .catch((error: unknown) => {
+        verifiedAgyCommands.delete(command);
+        throw error;
+      })
+      .finally(() => {
+        inFlightAgyVerifications.delete(command);
+      });
+    inFlightAgyVerifications.set(command, inFlight);
+  }
+  await inFlight;
 }
 
 /**
@@ -444,6 +482,7 @@ export function executeAgyProcess(
     });
 
     proc.on("error", (err) => {
+      verifiedAgyCommands.delete(options.command);
       cleanupAndReject(err);
     });
 
@@ -693,27 +732,38 @@ export async function prepareAttachments(
     return [];
   }
 
+  const settled = await Promise.allSettled(
+    files.map((file) => processSingleAttachment(file, allowedDirs)),
+  );
+
   const results: PreparedAttachment[] = [];
-  try {
-    for (const file of files) {
-      const prepared = await processSingleAttachment(file, allowedDirs).catch(
-        (error: unknown) => {
-          if (!(onImageSkipped && error instanceof ImageDownloadError)) {
-            throw error;
-          }
-          onImageSkipped(error);
-          return null;
-        },
-      );
-      if (prepared) {
-        results.push(prepared);
+  let fatalError: unknown = null;
+
+  for (const outcome of settled) {
+    if (outcome.status === "fulfilled") {
+      if (outcome.value) {
+        results.push(outcome.value);
       }
+      continue;
     }
-    return results;
-  } catch (err) {
-    await cleanupTemporaryAttachments(results);
-    throw err;
+
+    const error = outcome.reason;
+    if (onImageSkipped && error instanceof ImageDownloadError) {
+      onImageSkipped(error);
+      continue;
+    }
+
+    if (fatalError === null) {
+      fatalError = error;
+    }
   }
+
+  if (fatalError !== null) {
+    await cleanupTemporaryAttachments(results);
+    throw fatalError;
+  }
+
+  return results;
 }
 
 /**
@@ -1041,7 +1091,7 @@ export class AntigravityGenAi implements GenAi {
 
     const command = resolveAgyCommand(this.config.antigravityCommand);
     try {
-      await verifyAgyExecutable(command);
+      await verifyAgyExecutableCached(command);
       this.resolvedCommand = command;
       this.initialized = true;
     } catch (err: unknown) {

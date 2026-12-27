@@ -97,11 +97,9 @@ async function runToolCallingLoop(
       functionCalls.map((c) => c.name),
     );
 
-    const responseParts: Part[] = [];
-    for (const call of functionCalls) {
-      const part = await executeSingleToolCall(call, prompt);
-      responseParts.push(part);
-    }
+    const responseParts = await Promise.all(
+      functionCalls.map((call) => executeSingleToolCall(call, prompt)),
+    );
 
     response = await chat.sendMessage({ message: responseParts });
   }
@@ -157,6 +155,9 @@ export class MyGoogleGenAI implements GenAi {
   constructor(private readonly config: GenAiConfig) {}
 
   async init() {
+    if (this.aiAPI) {
+      return;
+    }
     this.aiAPI = new GoogleGenAI({
       apiKey: this.config.apiKey,
     });

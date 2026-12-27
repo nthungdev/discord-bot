@@ -299,6 +299,7 @@ export class RoleService {
   private memberMutationQueues = new Map<string, Promise<void>>();
   private knownPanelMessageIds = new Set<string>();
   private loadedGuilds = new Set<string>();
+  private inFlightGuildLoads = new Map<string, Promise<void>>();
 
   constructor(store?: IRoleStore) {
     this.store = store ?? getRoleStore();
@@ -310,9 +311,11 @@ export class RoleService {
   public invalidateGuildPanelCache(guildId?: string): void {
     if (guildId) {
       this.loadedGuilds.delete(guildId);
+      this.inFlightGuildLoads.delete(guildId);
     } else {
       this.loadedGuilds.clear();
       this.knownPanelMessageIds.clear();
+      this.inFlightGuildLoads.clear();
     }
   }
 
@@ -325,18 +328,39 @@ export class RoleService {
 
   /**
    * Loads and caches active emoji panel message IDs for a guild if not loaded yet.
+   * Negative-caches guilds with zero panels so reactions do not trigger repeated store queries.
    */
   private async loadGuildEmojiPanels(guildId: string): Promise<void> {
     if (this.loadedGuilds.has(guildId)) return;
-    const panels = await this.store.getPanelsByGuild(guildId);
-    if (!panels || panels.length === 0) return;
 
-    for (const p of panels) {
-      if (p.type === "emoji" && p.messageId) {
-        this.knownPanelMessageIds.add(p.messageId);
-      }
+    let inFlight = this.inFlightGuildLoads.get(guildId);
+    if (!inFlight) {
+      let loadPromise!: Promise<void>;
+      loadPromise = (async () => {
+        const panels = await this.store.getPanelsByGuild(guildId);
+        // Discard stale results if cache was invalidated while this load was in flight
+        if (this.inFlightGuildLoads.get(guildId) !== loadPromise) {
+          return;
+        }
+        if (!Array.isArray(panels)) {
+          return;
+        }
+
+        for (const p of panels) {
+          if (p.type === "emoji" && p.messageId) {
+            this.knownPanelMessageIds.add(p.messageId);
+          }
+        }
+        this.loadedGuilds.add(guildId);
+      })().finally(() => {
+        if (this.inFlightGuildLoads.get(guildId) === loadPromise) {
+          this.inFlightGuildLoads.delete(guildId);
+        }
+      });
+      this.inFlightGuildLoads.set(guildId, loadPromise);
+      inFlight = loadPromise;
     }
-    this.loadedGuilds.add(guildId);
+    await inFlight;
   }
 
   /**
@@ -358,7 +382,6 @@ export class RoleService {
     const panel = await this.store.getPanelByMessageId(guildId, messageId);
     if (panel && panel.type === "emoji" && panel.messageId) {
       this.knownPanelMessageIds.add(panel.messageId);
-      this.loadedGuilds.add(guildId);
     }
     return panel;
   }
@@ -699,19 +722,22 @@ export class RoleService {
       .filter((r) => r.roleId !== activeRoleId && r.emoji)
       .map((r) => r.emoji as string);
 
-    for (const otherEmoji of otherEmojis) {
-      const matchingReaction = Array.from(
-        message.reactions?.cache?.values() ?? [],
-      ).find((r) => isEmojiMatching(otherEmoji, r.emoji));
-      if (matchingReaction) {
-        await matchingReaction.users.remove(userId).catch((err) => {
+    const reactions = Array.from(message.reactions?.cache?.values() ?? []);
+    const removals = otherEmojis
+      .map((otherEmoji) =>
+        reactions.find((r) => isEmojiMatching(otherEmoji, r.emoji)),
+      )
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .map((matchingReaction) =>
+        matchingReaction.users.remove(userId).catch((err) => {
           console.warn(
             `[RoleService] Failed to remove stale reaction '${matchingReaction.emoji.name}' for user ${userId}:`,
             err,
           );
-        });
-      }
-    }
+        }),
+      );
+
+    await Promise.all(removals);
   }
 
   /**

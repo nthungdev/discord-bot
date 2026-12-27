@@ -672,4 +672,90 @@ describe("ChatBot", () => {
       expect(toolContext?.member).toBeNull();
     });
   });
+
+  describe("channel context fetch limit clamping", () => {
+    it("clamps ambientSnapshotLimit above Discord max (100) so ambient snapshot and fallback attachments both succeed", async () => {
+      const { DISCORD_MAX_MESSAGE_FETCH_LIMIT, fetchRecentChannelContext } =
+        await import("../chat-bot");
+      const fetchMock = vi.fn().mockResolvedValue({
+        size: 1,
+        toJSON: () => [
+          {
+            createdAt: new Date("2026-09-11T10:14:02Z"),
+            author: {
+              id: "user-1",
+              username: "alice",
+              displayName: "Alice",
+            },
+            member: { nickname: "Alice" },
+            cleanContent: "Look at this screenshot",
+            attachments: Object.assign(
+              new Map([
+                [
+                  "att-1",
+                  {
+                    name: "shot.png",
+                    url: "https://cdn.discordapp.com/attachments/1/2/shot.png",
+                    contentType: "image/png",
+                  },
+                ],
+              ]),
+              {
+                toJSON: () => [
+                  {
+                    name: "shot.png",
+                    url: "https://cdn.discordapp.com/attachments/1/2/shot.png",
+                    contentType: "image/png",
+                  },
+                ],
+              },
+            ),
+          },
+        ],
+      });
+      const mockChannel = {
+        isTextBased: () => true,
+        messages: { fetch: fetchMock },
+      } as unknown as Parameters<typeof fetchRecentChannelContext>[0];
+
+      const result = await fetchRecentChannelContext(
+        mockChannel,
+        "msg-trigger",
+        250,
+        true,
+      );
+
+      expect(fetchMock).toHaveBeenCalledWith({
+        limit: DISCORD_MAX_MESSAGE_FETCH_LIMIT,
+        before: "msg-trigger",
+      });
+      expect(result.ambientSnapshot).toContain("Look at this screenshot");
+      expect(result.fallbackAttachments).toEqual([
+        {
+          uri: "https://cdn.discordapp.com/attachments/1/2/shot.png",
+          mimeType: "image/png",
+        },
+      ]);
+    });
+
+    it("clamps fetchAmbientChannelSnapshot limit to Discord max (100)", async () => {
+      const { DISCORD_MAX_MESSAGE_FETCH_LIMIT, fetchAmbientChannelSnapshot } =
+        await import("../chat-bot");
+      const fetchMock = vi.fn().mockResolvedValue({
+        size: 0,
+        toJSON: () => [],
+      });
+      const mockChannel = {
+        isTextBased: () => true,
+        messages: { fetch: fetchMock },
+      } as unknown as Parameters<typeof fetchAmbientChannelSnapshot>[0];
+
+      await fetchAmbientChannelSnapshot(mockChannel, "msg-trigger", 500);
+
+      expect(fetchMock).toHaveBeenCalledWith({
+        limit: DISCORD_MAX_MESSAGE_FETCH_LIMIT,
+        before: "msg-trigger",
+      });
+    });
+  });
 });

@@ -131,4 +131,59 @@ describe("MyGoogleGenAI", () => {
     expect(chatConfig).not.toHaveProperty("temperature");
     expect(chatConfig).not.toHaveProperty("topP");
   });
+
+  it("should execute multiple tool calls in parallel within one iteration", async () => {
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const toolA: ToolDefinition = {
+      name: "tool_a",
+      description: "Tool A",
+      parameters: { type: "OBJECT", properties: {} },
+      execute: vi.fn(async () => {
+        order.push("start:a");
+        await firstGate;
+        order.push("end:a");
+        return { ok: "a" };
+      }),
+    };
+    const toolB: ToolDefinition = {
+      name: "tool_b",
+      description: "Tool B",
+      parameters: { type: "OBJECT", properties: {} },
+      execute: vi.fn(async () => {
+        order.push("start:b");
+        releaseFirst();
+        order.push("end:b");
+        return { ok: "b" };
+      }),
+    };
+
+    mockSendMessage
+      .mockResolvedValueOnce({
+        text: "",
+        functionCalls: [
+          { name: "tool_a", args: {} },
+          { name: "tool_b", args: {} },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: "Both done.",
+        functionCalls: undefined,
+      });
+
+    const provider = new MyGoogleGenAI(config);
+    await provider.init();
+    const response = await provider.generate({
+      text: "Run both",
+      tools: [toolA, toolB],
+      toolContext: { botId: "bot123" },
+    });
+
+    expect(response.content).toBe("Both done.");
+    expect(order.slice(0, 2)).toEqual(["start:a", "start:b"]);
+  });
 });

@@ -11,6 +11,7 @@ import auth, { signSessionToken } from "../../../middlewares/auth";
 const authRouter = Router();
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
+const DISCORD_OAUTH_TIMEOUT_MS = 10_000;
 
 authRouter.get("/discord/login", (req, res) => {
   const clientId = process.env.DISCORD_CLIENT_ID;
@@ -67,30 +68,34 @@ authRouter.get("/discord/callback", async (req, res, next) => {
     const tokenRes = await axios.post(
       `${DISCORD_API_BASE}/oauth2/token`,
       params.toString(),
-      { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
+      {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        timeout: DISCORD_OAUTH_TIMEOUT_MS,
+      },
     );
 
     const { access_token } = tokenRes.data;
-
-    // Fetch user profile
-    const userRes = await axios.get<DiscordUserProfile>(
-      `${DISCORD_API_BASE}/users/@me`,
-      { headers: { Authorization: `Bearer ${access_token}` } },
-    );
-    const user = userRes.data;
-
-    // Fetch user guilds
-    const guildsRes = await axios.get<
-      Array<{
-        id: string;
-        name: string;
-        icon?: string | null;
-        owner: boolean;
-        permissions: string;
-      }>
-    >(`${DISCORD_API_BASE}/users/@me/guilds`, {
+    const authRequestConfig = {
       headers: { Authorization: `Bearer ${access_token}` },
-    });
+      timeout: DISCORD_OAUTH_TIMEOUT_MS,
+    };
+
+    const [userRes, guildsRes] = await Promise.all([
+      axios.get<DiscordUserProfile>(
+        `${DISCORD_API_BASE}/users/@me`,
+        authRequestConfig,
+      ),
+      axios.get<
+        Array<{
+          id: string;
+          name: string;
+          icon?: string | null;
+          owner: boolean;
+          permissions: string;
+        }>
+      >(`${DISCORD_API_BASE}/users/@me/guilds`, authRequestConfig),
+    ]);
+    const user = userRes.data;
 
     const guilds: GuildPermissionSummary[] = guildsRes.data.map((g) => ({
       id: g.id,
