@@ -1093,5 +1093,16 @@ describe("RoleService", () => {
       await roleService.handleReactionRemove(mockReaction, mockUser);
       expect(mockGuild.members.fetch).not.toHaveBeenCalled();
     });
+
+    it("should negative-cache guilds with zero panels so subsequent reactions skip store queries", async () => {
+      vi.mocked(mockStore.getPanelsByGuild).mockResolvedValue([]);
+
+      await roleService.getPanelForReaction("guild-empty", "msg-1");
+      await roleService.getPanelForReaction("guild-empty", "msg-2");
+      await roleService.getPanelForReaction("guild-empty", "msg-3");
+
+      expect(mockStore.getPanelsByGuild).toHaveBeenCalledTimes(1);
+      expect(mockStore.getPanelByMessageId).not.toHaveBeenCalled();
+    });
   });
 });
