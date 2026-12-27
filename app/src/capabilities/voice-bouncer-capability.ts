@@ -6,6 +6,7 @@ import type {
   VoiceBasedChannel,
   VoiceState,
 } from "discord.js";
+import { LRUCache } from "lru-cache";
 import type { Config } from "../config";
 import type {
   BotGuildConfig,
@@ -17,6 +18,8 @@ export const MAX_BOUNCE_BURST_ATTEMPTS = 3;
 export const BOUNCE_WINDOW_MS = 30_000;
 export const WARNING_AUTO_DELETE_DELAY_MS = 15_000;
 export const USER_TAG_CACHE_TTL_MS = 60_000;
+export const MAX_USER_TAG_CACHE_ENTRIES = 1000;
+export const MAX_BOUNCE_HISTORY_ENTRIES = 1000;
 export const DEFAULT_VOICE_BOUNCE_DISCONNECT_REASON =
   "Missing required server tag";
 export function formatDefaultVoiceBounceWarning(memberId: string): string {
@@ -80,11 +83,15 @@ export class VoiceBouncerCapability implements IBotCapability {
   readonly id = "voice-bouncer";
   readonly name = "Voice Channel Bouncer";
 
-  private bounceHistory: Map<string, number[]> = new Map();
-  private userTagCache: Map<
+  private bounceHistory = new LRUCache<string, number[]>({
+    max: MAX_BOUNCE_HISTORY_ENTRIES,
+  });
+  private userTagCache = new LRUCache<
     string,
     { primaryGuild: UserPrimaryGuild | null; expiresAt: number }
-  > = new Map();
+  >({
+    max: MAX_USER_TAG_CACHE_ENTRIES,
+  });
   private inFlightUserFetches: Map<string, Promise<UserPrimaryGuild | null>> =
     new Map();
   private pendingDeletionTimers: Set<NodeJS.Timeout> = new Set();
@@ -114,16 +121,6 @@ export class VoiceBouncerCapability implements IBotCapability {
   ): boolean {
     const key = `${guildId}:${userId}`;
     const windowStart = now - BOUNCE_WINDOW_MS;
-
-    // Sweep expired entries across the map to prevent memory leak
-    for (const [entryKey, timestamps] of this.bounceHistory.entries()) {
-      const activeTimestamps = timestamps.filter((ts) => ts > windowStart);
-      if (activeTimestamps.length === 0) {
-        this.bounceHistory.delete(entryKey);
-      } else {
-        this.bounceHistory.set(entryKey, activeTimestamps);
-      }
-    }
 
     const pastTimestamps = this.bounceHistory.get(key) || [];
     const validTimestamps = pastTimestamps.filter((ts) => ts > windowStart);

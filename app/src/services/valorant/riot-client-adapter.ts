@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance } from "axios";
+import { LRUCache } from "lru-cache";
 import type {
   HenrikAccountData,
   HenrikLiveMatchData,
@@ -10,10 +11,10 @@ import type {
 export const HENRIK_API_BASE_URL = "https://api.henrikdev.xyz";
 export const DEFAULT_MATCH_CACHE_TTL_MS = 300_000; // 5 minutes
 export const DEFAULT_LIVE_CACHE_TTL_MS = 20_000; // 20 seconds
+export const MAX_RIOT_CACHE_ENTRIES = 500;
 
 interface CacheEntry<T> {
   data: T;
-  expiresAt: number;
 }
 
 /**
@@ -44,7 +45,12 @@ export class RiotApiError extends Error {
 export class RiotClientAdapter {
   private httpClient: AxiosInstance;
   private apiKey: string;
-  private cache = new Map<string, CacheEntry<unknown>>();
+  private cache = new LRUCache<string, CacheEntry<unknown>>({
+    max: MAX_RIOT_CACHE_ENTRIES,
+    ttl: DEFAULT_MATCH_CACHE_TTL_MS,
+    perf: { now: () => Date.now() },
+  });
+  private inFlightRequests = new Map<string, Promise<unknown>>();
 
   constructor(apiKey?: string, baseUrl = HENRIK_API_BASE_URL) {
     this.apiKey =
@@ -61,24 +67,36 @@ export class RiotClientAdapter {
   }
 
   /**
-   * Retrieves or sets value in the in-memory TTL cache.
+   * Retrieves or sets value in the bounded in-memory TTL cache,
+   * deduplicating concurrent in-flight requests for the same key.
    */
   private async getOrSetCache<T>(
     key: string,
     ttlMs: number,
     fetcher: () => Promise<T>,
   ): Promise<T> {
+    this.cache.purgeStale();
     const cached = this.cache.get(key) as CacheEntry<T> | undefined;
-    if (cached && cached.expiresAt > Date.now()) {
+    if (cached !== undefined) {
       return cached.data;
     }
 
-    const freshData = await fetcher();
-    this.cache.set(key, {
-      data: freshData,
-      expiresAt: Date.now() + ttlMs,
-    });
-    return freshData;
+    const existing = this.inFlightRequests.get(key) as Promise<T> | undefined;
+    if (existing) {
+      return existing;
+    }
+
+    const request = fetcher()
+      .then((freshData) => {
+        this.cache.set(key, { data: freshData }, { ttl: ttlMs });
+        return freshData;
+      })
+      .finally(() => {
+        this.inFlightRequests.delete(key);
+      });
+
+    this.inFlightRequests.set(key, request);
+    return request;
   }
 
   /**
@@ -96,6 +114,7 @@ export class RiotClientAdapter {
    */
   public clearCache(): void {
     this.cache.clear();
+    this.inFlightRequests.clear();
   }
 
   /**

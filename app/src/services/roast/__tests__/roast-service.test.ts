@@ -691,6 +691,38 @@ describe("RoastService", () => {
         ).onCooldown,
       ).toBe(false);
     });
+
+    it("should bound activeRoasts and previewStore caches across many roasts", () => {
+      for (let i = 0; i < 650; i++) {
+        const result = {
+          content: `Roast ${i}`,
+          locale: "en-US" as const,
+          targetId: `target-${i}`,
+          callerId: `caller-${i}`,
+          intensity: RoastIntensity.Medium,
+          topic: null,
+          isCounterRoast: false,
+          chainDepth: 0,
+        };
+        roastService.buildRoastMessagePayload(`roast-${i}`, result, true);
+        roastService.storePreview({
+          previewId: `preview-${i}`,
+          guildId: "g-1",
+          channelId: "c-1",
+          callerId: `caller-${i}`,
+          targetId: `target-${i}`,
+          result,
+          createdAt: Date.now(),
+        });
+      }
+
+      const internal = roastService as unknown as {
+        activeRoasts: { size: number };
+        previewStore: { size: number };
+      };
+      expect(internal.activeRoasts.size).toBeLessThanOrEqual(500);
+      expect(internal.previewStore.size).toBeLessThanOrEqual(200);
+    });
   });
 });
 

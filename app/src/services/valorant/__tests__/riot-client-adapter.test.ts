@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { RiotClientAdapter } from "../riot-client-adapter";
+import { describe, expect, it, vi } from "vitest";
+import {
+  MAX_RIOT_CACHE_ENTRIES,
+  RiotClientAdapter,
+} from "../riot-client-adapter";
 
 describe("RiotClientAdapter", () => {
   it("should return realistic mock account when no API key is provided", async () => {
@@ -54,5 +57,56 @@ describe("RiotClientAdapter", () => {
 
     expect(account1).not.toBe(account2); // New object generated
     expect(account1.puuid).toBe(account2.puuid);
+  });
+
+  it("should bound cache entries to MAX_RIOT_CACHE_ENTRIES", async () => {
+    const adapter = new RiotClientAdapter("");
+    for (let i = 0; i < MAX_RIOT_CACHE_ENTRIES + 100; i++) {
+      await adapter.getAccount(`Player${i}`, `T${i}`);
+    }
+
+    const internalCache = (adapter as unknown as { cache: { size: number } })
+      .cache;
+    expect(internalCache.size).toBeLessThanOrEqual(MAX_RIOT_CACHE_ENTRIES);
+  });
+
+  it("should deduplicate concurrent in-flight requests for the same key", async () => {
+    const adapter = new RiotClientAdapter("fake-key");
+    const httpGetSpy = vi
+      .spyOn(
+        (adapter as unknown as { httpClient: { get: () => Promise<unknown> } })
+          .httpClient,
+        "get",
+      )
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(
+              () =>
+                resolve({
+                  status: 200,
+                  data: {
+                    status: 200,
+                    data: {
+                      puuid: "p-1",
+                      region: "ap",
+                      account_level: 50,
+                      name: "TenZ",
+                      tag: "NA1",
+                    },
+                  },
+                }),
+              10,
+            );
+          }),
+      );
+
+    const [a, b] = await Promise.all([
+      adapter.getAccount("TenZ", "NA1"),
+      adapter.getAccount("TenZ", "NA1"),
+    ]);
+
+    expect(a).toBe(b);
+    expect(httpGetSpy).toHaveBeenCalledTimes(1);
   });
 });

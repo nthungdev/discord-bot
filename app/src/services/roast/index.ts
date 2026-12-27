@@ -7,6 +7,7 @@ import {
   type Interaction,
   type MessageMentionOptions,
 } from "discord.js";
+import { LRUCache } from "lru-cache";
 import type { BotGuildConfig } from "../../config/types";
 import {
   getCachedDiscordUsers,
@@ -55,6 +56,10 @@ const INTENSITY_WEIGHT: Record<RoastIntensity, number> = {
   [RoastIntensity.Medium]: 2,
   [RoastIntensity.Savage]: 3,
 };
+
+export const MAX_ACTIVE_ROASTS = 500;
+export const ACTIVE_ROAST_TTL_MS = 24 * 60 * 60 * 1000;
+export const MAX_ROAST_PREVIEWS = 200;
 
 /**
  * Determines whether an interaction is a roast button component interaction.
@@ -114,8 +119,16 @@ function normalizeActorMentions(
 export class RoastService {
   private cooldownManager: RoastCooldownManager;
   private optOutStore: IRoastOptOutStore;
-  private activeRoasts = new Map<string, RoastReactionRecord>();
-  private previewStore = new Map<string, RoastPreviewRecord>();
+  private activeRoasts = new LRUCache<string, RoastReactionRecord>({
+    max: MAX_ACTIVE_ROASTS,
+    ttl: ACTIVE_ROAST_TTL_MS,
+    perf: { now: () => Date.now() },
+  });
+  private previewStore = new LRUCache<string, RoastPreviewRecord>({
+    max: MAX_ROAST_PREVIEWS,
+    ttl: DEFAULT_PREVIEW_TTL_MS,
+    perf: { now: () => Date.now() },
+  });
   private presetRepository: IRoastPresetRepository;
 
   constructor(
@@ -438,6 +451,7 @@ export class RoastService {
    * Stores a roast preview awaiting confirmation.
    */
   public storePreview(record: RoastPreviewRecord): void {
+    this.previewStore.purgeStale();
     this.previewStore.set(record.previewId, record);
   }
 
