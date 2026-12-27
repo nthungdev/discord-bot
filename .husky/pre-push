@@ -1,0 +1,24 @@
+current_branch=$(git branch --show-current 2>/dev/null)
+head_sha=$(git rev-parse HEAD 2>/dev/null)
+
+pick_diff_ref() {
+  for candidate in "$@"; do
+    [ -z "$candidate" ] && continue
+    candidate_sha=$(git rev-parse --verify "$candidate" 2>/dev/null) || continue
+    if [ "$candidate_sha" != "$head_sha" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+target_ref=$(pick_diff_ref "@{upstream}" "${current_branch:+origin/$current_branch}" "origin/main" "origin/HEAD" || true)
+
+timeout_args="--testTimeout=30000 --hookTimeout=30000 --passWithNoTests"
+
+if [ -n "$target_ref" ]; then
+  pnpm --filter chat-bot-app exec vitest run --changed "$target_ref" $timeout_args
+else
+  pnpm --filter chat-bot-app exec vitest run $timeout_args
+fi
