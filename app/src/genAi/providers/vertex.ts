@@ -64,18 +64,38 @@ async function buildVertexMessageParts(
   prompt: AiPrompt,
 ): Promise<(InlineDataPart | TextPart)[]> {
   const { text, files = [] } = prompt;
+  const imageFiles = files.filter((file) => file.mimeType.startsWith("image/"));
+
+  const downloads = await Promise.all(
+    imageFiles.map(
+      async (
+        file,
+      ): Promise<
+        | { ok: true; part: InlineDataPart }
+        | { ok: false; error: ImageDownloadError }
+      > => {
+        try {
+          const data = await imageToBase64(file.uri);
+          return {
+            ok: true,
+            part: { inlineData: { data, mimeType: file.mimeType } },
+          };
+        } catch (error) {
+          if (!(error instanceof ImageDownloadError)) throw error;
+          console.warn(`[VertexGenAI] Skipped attachment: ${error.message}`);
+          return { ok: false, error };
+        }
+      },
+    ),
+  );
+
   const parts: (InlineDataPart | TextPart)[] = [];
   const failures: ImageDownloadError[] = [];
-
-  for (const file of files) {
-    if (!file.mimeType.startsWith("image/")) continue;
-    try {
-      const data = await imageToBase64(file.uri);
-      parts.push({ inlineData: { data, mimeType: file.mimeType } });
-    } catch (error) {
-      if (!(error instanceof ImageDownloadError)) throw error;
-      console.warn(`[VertexGenAI] Skipped attachment: ${error.message}`);
-      failures.push(error);
+  for (const outcome of downloads) {
+    if (outcome.ok) {
+      parts.push(outcome.part);
+    } else {
+      failures.push(outcome.error);
     }
   }
 
@@ -160,14 +180,11 @@ async function runVertexToolCallingLoop(
       functionCallParts.map((p) => p.functionCall.name),
     );
 
-    const responseParts = [];
-    for (const callPart of functionCallParts) {
-      const part = await executeVertexSingleToolCall(
-        callPart.functionCall,
-        prompt,
-      );
-      responseParts.push(part);
-    }
+    const responseParts = await Promise.all(
+      functionCallParts.map((callPart) =>
+        executeVertexSingleToolCall(callPart.functionCall, prompt),
+      ),
+    );
 
     result = await chat.sendMessage(
       responseParts as unknown as (InlineDataPart | TextPart)[],
@@ -252,6 +269,10 @@ export class VertexGenAi implements GenAi {
   constructor(private readonly config: GenAiConfig) {}
 
   async init() {
+    if (this.aiAPI && this.vertexAI) {
+      return;
+    }
+
     this.vertexAI = new VertexAI({
       apiEndpoint: this.config.apiEndpoint,
       project: this.config.projectId,

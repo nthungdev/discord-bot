@@ -41,6 +41,7 @@ import {
   parseModelAndEffort,
   prepareAttachments,
   redactSensitiveData,
+  resetAgyVerificationCache,
   resolveAgyCommand,
   runToolCallingLoop,
   SENSITIVE_KEY_REGEX,
@@ -96,6 +97,7 @@ describe("AntigravityGenAi Provider", () => {
   };
 
   afterEach(() => {
+    resetAgyVerificationCache();
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
@@ -1865,6 +1867,11 @@ describe("AntigravityGenAi Provider", () => {
 
       // Calling init() a second time should use cached resolution without re-executing
       await provider.init();
+      expect(execFile).toHaveBeenCalledTimes(1);
+
+      // A separate instance using the same binary should reuse the cached verification
+      const secondProvider = new AntigravityGenAi(baseConfig);
+      await secondProvider.init();
       expect(execFile).toHaveBeenCalledTimes(1);
     });
 
