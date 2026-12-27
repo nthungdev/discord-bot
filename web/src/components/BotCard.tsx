@@ -1,4 +1,3 @@
-import React, { useState } from "react";
 import {
   Activity,
   Bot,
@@ -9,6 +8,8 @@ import {
   Trash2,
   Wifi,
 } from "lucide-react";
+import type React from "react";
+import { useState } from "react";
 import type { BotRuntimeMetrics } from "../types";
 
 interface BotCardProps {
@@ -114,7 +115,9 @@ export const BotCard: React.FC<BotCardProps> = ({
             <Activity className="w-3.5 h-3.5" />
             <span>Uptime:</span>
             <span className="font-semibold text-white">
-              {bot.uptimeSeconds > 0 ? `${Math.floor(bot.uptimeSeconds / 60)}m` : "0m"}
+              {bot.uptimeSeconds > 0
+                ? `${Math.floor(bot.uptimeSeconds / 60)}m`
+                : "0m"}
             </span>
           </div>
           <div className="flex items-center gap-2 text-discord-muted">
@@ -128,7 +131,9 @@ export const BotCard: React.FC<BotCardProps> = ({
         {bot.capabilities && bot.capabilities.length > 0 && (
           <div className="mb-4">
             <div className="text-[11px] font-semibold text-discord-muted uppercase tracking-wider mb-1.5">
-              Active Capabilities ({bot.capabilities.filter((c) => c.enabled).length}/{bot.capabilities.length})
+              Active Capabilities (
+              {bot.capabilities.filter((c) => c.enabled).length}/
+              {bot.capabilities.length})
             </div>
             <div className="flex flex-wrap gap-1.5">
               {bot.capabilities
@@ -156,6 +161,7 @@ export const BotCard: React.FC<BotCardProps> = ({
         <div className="flex items-center gap-2 pt-2 border-t border-white/5">
           {isStopped || isError ? (
             <button
+              type="button"
               disabled={loading}
               onClick={() => handleAction(() => onStart(bot.id))}
               className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-discord-green text-black font-semibold text-xs hover:bg-discord-green/90 transition-all disabled:opacity-50"
@@ -165,6 +171,7 @@ export const BotCard: React.FC<BotCardProps> = ({
             </button>
           ) : (
             <button
+              type="button"
               disabled={loading}
               onClick={() => handleAction(() => onStop(bot.id))}
               className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-discord-red/20 text-discord-red border border-discord-red/30 font-semibold text-xs hover:bg-discord-red/30 transition-all disabled:opacity-50"
@@ -175,18 +182,24 @@ export const BotCard: React.FC<BotCardProps> = ({
           )}
 
           <button
+            type="button"
             disabled={loading}
             onClick={() => handleAction(() => onRestart(bot.id))}
             className="p-2 rounded-lg bg-discord-dark hover:bg-discord-darker text-white border border-white/10 transition-all disabled:opacity-50"
             title="Restart Bot"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+            />
           </button>
 
           <button
+            type="button"
             disabled={loading}
             onClick={() => {
-              if (confirm(`Are you sure you want to unregister '${bot.name}'?`)) {
+              if (
+                confirm(`Are you sure you want to unregister '${bot.name}'?`)
+              ) {
                 handleAction(() => onUnregister(bot.id));
               }
             }}

@@ -1,21 +1,23 @@
-import React from "react";
-import {
-  Activity,
-  Bot,
-  Database,
-  Radio,
-  Sliders,
-  Users,
-} from "lucide-react";
+import { Activity, Bot, Database, Radio, Sliders, Users } from "lucide-react";
+import type React from "react";
 
-export type NavTab = "dashboard" | "bots" | "config" | "guilds" | "memory" | "logs";
+export type NavTab =
+  | "dashboard"
+  | "bots"
+  | "config"
+  | "guilds"
+  | "memory"
+  | "logs";
 
 interface SidebarProps {
   currentTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => {
+export const Sidebar: React.FC<SidebarProps> = ({
+  currentTab,
+  onSelectTab,
+}) => {
   const navItems = [
     { id: "dashboard" as const, label: "Dashboard", icon: Activity },
     { id: "bots" as const, label: "Bot Registry", icon: Bot },
@@ -36,6 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
           const isActive = currentTab === item.id;
           return (
             <button
+              type="button"
               key={item.id}
               onClick={() => onSelectTab(item.id)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
@@ -44,7 +47,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
                   : "text-discord-muted hover:bg-discord-darker hover:text-discord-text"
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-discord-muted"}`} />
+              <Icon
+                className={`w-4 h-4 ${isActive ? "text-white" : "text-discord-muted"}`}
+              />
               {item.label}
             </button>
           );

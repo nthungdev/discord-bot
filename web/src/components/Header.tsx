@@ -1,5 +1,5 @@
-import React from "react";
 import { Bot, LogIn, LogOut, Shield } from "lucide-react";
+import type React from "react";
 import type { UserSession } from "../types";
 
 interface HeaderProps {
@@ -8,7 +8,11 @@ interface HeaderProps {
   onLogin: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ session, onLogout, onLogin }) => {
+export const Header: React.FC<HeaderProps> = ({
+  session,
+  onLogout,
+  onLogin,
+}) => {
   return (
     <header className="h-16 border-b border-discord-darker bg-discord-darkest px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center gap-3">
@@ -49,6 +53,7 @@ export const Header: React.FC<HeaderProps> = ({ session, onLogout, onLogin }) =>
               </span>
             </div>
             <button
+              type="button"
               onClick={onLogout}
               className="ml-2 text-discord-muted hover:text-discord-red transition-colors p-1"
               title="Logout"
@@ -58,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({ session, onLogout, onLogin }) =>
           </div>
         ) : (
           <button
+            type="button"
             onClick={onLogin}
             className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-discord-blurple text-white text-xs font-semibold hover:bg-discord-blurple-hover transition-colors shadow-md shadow-discord-blurple/20"
           >

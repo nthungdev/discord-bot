@@ -1,11 +1,6 @@
-import React, { useEffect, useState } from "react";
-import {
-  Bot,
-  Cpu,
-  Plus,
-  Server,
-  Wifi,
-} from "lucide-react";
+import { Bot, Cpu, Plus, Server, Wifi } from "lucide-react";
+import type React from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BotCard } from "./components/BotCard";
 import { BotRegistrationModal } from "./components/BotRegistrationModal";
 import { ConfigEditor } from "./components/ConfigEditor";
@@ -25,13 +20,185 @@ import type {
   UserSession,
 } from "./types";
 
+interface BotActionHandlers {
+  onStart: (id: string) => Promise<void>;
+  onStop: (id: string) => Promise<void>;
+  onRestart: (id: string) => Promise<void>;
+  onUnregister: (id: string) => Promise<void>;
+}
+
+interface DashboardViewProps {
+  stats: DashboardStats | null;
+  bots: BotRuntimeMetrics[];
+  events: ActivityLogEvent[];
+  canManage: boolean;
+  onOpenRegister: () => void;
+  botActions: BotActionHandlers;
+}
+
+function DashboardView({
+  stats,
+  bots,
+  events,
+  canManage,
+  onOpenRegister,
+  botActions,
+}: DashboardViewProps) {
+  const heapUsedMb = stats?.process.heapUsedBytes
+    ? `${Math.round(stats.process.heapUsedBytes / 1024 / 1024)} MB`
+    : "0 MB";
+  const uptimeMinutes = Math.floor((stats?.process.uptimeSeconds || 0) / 60);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-black text-white tracking-tight">
+            System Overview
+          </h2>
+          <p className="text-xs text-discord-muted">
+            Real-time Discord Gateway telemetry, bot lifecycles &amp; memory
+            consumption
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {canManage && (
+            <button
+              type="button"
+              onClick={onOpenRegister}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-discord-blurple text-white text-xs font-bold hover:bg-discord-blurple-hover transition-colors shadow-lg shadow-discord-blurple/25"
+            >
+              <Plus className="w-4 h-4" />
+              Register Bot
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <StatCard
+          label="Active Bots"
+          value={`${stats?.onlineBots || 0} / ${stats?.totalBots || bots.length}`}
+          subtext={`${bots.filter((b) => b.status === "STOPPED").length} stopped`}
+          icon={Bot}
+          variant="blurple"
+        />
+        <StatCard
+          label="Total Guilds"
+          value={stats?.totalGuilds || 0}
+          subtext="Connected Discord servers"
+          icon={Server}
+          variant="green"
+        />
+        <StatCard
+          label="Avg Gateway Ping"
+          value={
+            stats?.avgGatewayPingMs ? `${stats.avgGatewayPingMs}ms` : "N/A"
+          }
+          subtext="WebSocket latency"
+          icon={Wifi}
+          variant="yellow"
+        />
+        <StatCard
+          label="Heap Memory"
+          value={heapUsedMb}
+          subtext={`Uptime: ${uptimeMinutes}m`}
+          icon={Cpu}
+          variant="red"
+        />
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-white flex items-center gap-2">
+            <Bot className="w-4 h-4 text-discord-blurple" />
+            Registered Bot Instances ({bots.length})
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {bots.map((bot) => (
+            <BotCard
+              key={bot.id}
+              bot={bot}
+              onStart={botActions.onStart}
+              onStop={botActions.onStop}
+              onRestart={botActions.onRestart}
+              onUnregister={botActions.onUnregister}
+              canManage={canManage}
+            />
+          ))}
+        </div>
+      </div>
+
+      <LiveEventStream events={events} />
+    </div>
+  );
+}
+
+interface BotRegistryViewProps {
+  bots: BotRuntimeMetrics[];
+  canManage: boolean;
+  onOpenRegister: () => void;
+  botActions: BotActionHandlers;
+}
+
+function BotRegistryView({
+  bots,
+  canManage,
+  onOpenRegister,
+  botActions,
+}: BotRegistryViewProps) {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-black text-white tracking-tight">
+            Bot Registry &amp; Lifecycle
+          </h2>
+          <p className="text-xs text-discord-muted">
+            Manage active instances, token credentials, and runtime parameters
+          </p>
+        </div>
+
+        {canManage && (
+          <button
+            type="button"
+            onClick={onOpenRegister}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-discord-blurple text-white text-xs font-bold hover:bg-discord-blurple-hover transition-colors shadow-lg shadow-discord-blurple/25"
+          >
+            <Plus className="w-4 h-4" />
+            Register New Bot
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {bots.map((bot) => (
+          <BotCard
+            key={bot.id}
+            bot={bot}
+            onStart={botActions.onStart}
+            onStop={botActions.onStop}
+            onRestart={botActions.onRestart}
+            onUnregister={botActions.onUnregister}
+            canManage={canManage}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const App: React.FC = () => {
   const [session, setSession] = useState<UserSession | null>(null);
   const [currentTab, setCurrentTab] = useState<NavTab>("dashboard");
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [bots, setBots] = useState<BotRuntimeMetrics[]>([]);
   const [config, setConfig] = useState<Record<string, unknown>>({});
-  const [configSource, setConfigSource] = useState<ConfigSource>("remote-config");
+  const [configSource, setConfigSource] =
+    useState<ConfigSource>("remote-config");
   const [configLastFetchedAt, setConfigLastFetchedAt] = useState<number>(0);
   const [directusUrl, setDirectusUrl] = useState<string | null>(null);
   const [guilds, setGuilds] = useState<JoinedGuildDetail[]>([]);
@@ -39,8 +206,7 @@ export const App: React.FC = () => {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Initial data load
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     try {
       const [meRes, statsRes, configRes] = await Promise.allSettled([
         api.getMe(),
@@ -64,12 +230,11 @@ export const App: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadInitialData();
+    void loadInitialData();
 
-    // Subscribe to real-time Server-Sent Events (SSE)
     const unsubscribe = subscribeToEvents({
       onInitialState: (data) => {
         setStats(data);
@@ -87,9 +252,8 @@ export const App: React.FC = () => {
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [loadInitialData]);
 
-  // Fetch guilds when navigating to guilds tab or changing bot
   useEffect(() => {
     if (currentTab === "guilds") {
       api.getGuilds().then((res) => {
@@ -101,35 +265,33 @@ export const App: React.FC = () => {
   const canManage =
     session?.role === "SUPER_ADMIN" || session?.role === "GUILD_ADMIN";
 
-  // Bot actions
-  const handleStartBot = async (id: string) => {
-    await api.startBot(id);
+  const refreshBots = async () => {
     const updated = await api.getBots();
     setBots(updated.bots);
   };
 
-  const handleStopBot = async (id: string) => {
-    await api.stopBot(id);
-    const updated = await api.getBots();
-    setBots(updated.bots);
-  };
-
-  const handleRestartBot = async (id: string) => {
-    await api.restartBot(id);
-    const updated = await api.getBots();
-    setBots(updated.bots);
-  };
-
-  const handleUnregisterBot = async (id: string) => {
-    await api.unregisterBot(id);
-    const updated = await api.getBots();
-    setBots(updated.bots);
+  const botActions: BotActionHandlers = {
+    onStart: async (id: string) => {
+      await api.startBot(id);
+      await refreshBots();
+    },
+    onStop: async (id: string) => {
+      await api.stopBot(id);
+      await refreshBots();
+    },
+    onRestart: async (id: string) => {
+      await api.restartBot(id);
+      await refreshBots();
+    },
+    onUnregister: async (id: string) => {
+      await api.unregisterBot(id);
+      await refreshBots();
+    },
   };
 
   const handleRegisterBot = async (botData: Record<string, unknown>) => {
     await api.registerBot(botData);
-    const updated = await api.getBots();
-    setBots(updated.bots);
+    await refreshBots();
   };
 
   const handleReloadConfig = async () => {
@@ -172,148 +334,32 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-discord-darkest flex flex-col">
-      <Header
-        session={session}
-        onLogout={handleLogout}
-        onLogin={handleLogin}
-      />
+      <Header session={session} onLogout={handleLogout} onLogin={handleLogin} />
 
       <div className="flex flex-1 overflow-hidden">
         <Sidebar currentTab={currentTab} onSelectTab={setCurrentTab} />
 
         <main className="flex-1 p-8 overflow-y-auto max-w-7xl mx-auto w-full space-y-8">
-          {/* TAB 1: DASHBOARD */}
           {currentTab === "dashboard" && (
-            <div className="space-y-8">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-2xl font-black text-white tracking-tight">
-                    System Overview
-                  </h2>
-                  <p className="text-xs text-discord-muted">
-                    Real-time Discord Gateway telemetry, bot lifecycles & memory consumption
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  {canManage && (
-                    <button
-                      onClick={() => setIsRegisterModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl bg-discord-blurple text-white text-xs font-bold hover:bg-discord-blurple-hover transition-colors shadow-lg shadow-discord-blurple/25"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Register Bot
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* KPI Stat Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <StatCard
-                  label="Active Bots"
-                  value={`${stats?.onlineBots || 0} / ${stats?.totalBots || bots.length}`}
-                  subtext={`${bots.filter((b) => b.status === "STOPPED").length} stopped`}
-                  icon={Bot}
-                  variant="blurple"
-                />
-                <StatCard
-                  label="Total Guilds"
-                  value={stats?.totalGuilds || 0}
-                  subtext="Connected Discord servers"
-                  icon={Server}
-                  variant="green"
-                />
-                <StatCard
-                  label="Avg Gateway Ping"
-                  value={stats?.avgGatewayPingMs ? `${stats.avgGatewayPingMs}ms` : "N/A"}
-                  subtext="WebSocket latency"
-                  icon={Wifi}
-                  variant="yellow"
-                />
-                <StatCard
-                  label="Heap Memory"
-                  value={
-                    stats?.process.heapUsedBytes
-                      ? `${Math.round(stats.process.heapUsedBytes / 1024 / 1024)} MB`
-                      : "0 MB"
-                  }
-                  subtext={`Uptime: ${Math.floor((stats?.process.uptimeSeconds || 0) / 60)}m`}
-                  icon={Cpu}
-                  variant="red"
-                />
-              </div>
-
-              {/* Registered Bot Cards Grid */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-discord-blurple" />
-                    Registered Bot Instances ({bots.length})
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {bots.map((bot) => (
-                    <BotCard
-                      key={bot.id}
-                      bot={bot}
-                      onStart={handleStartBot}
-                      onStop={handleStopBot}
-                      onRestart={handleRestartBot}
-                      onUnregister={handleUnregisterBot}
-                      canManage={canManage}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Live SSE Stream */}
-              <LiveEventStream events={events} />
-            </div>
+            <DashboardView
+              stats={stats}
+              bots={bots}
+              events={events}
+              canManage={canManage}
+              onOpenRegister={() => setIsRegisterModalOpen(true)}
+              botActions={botActions}
+            />
           )}
 
-          {/* TAB 2: BOT REGISTRY */}
           {currentTab === "bots" && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-2xl font-black text-white tracking-tight">
-                    Bot Registry & Lifecycle
-                  </h2>
-                  <p className="text-xs text-discord-muted">
-                    Manage active instances, token credentials, and runtime parameters
-                  </p>
-                </div>
-
-                {canManage && (
-                  <button
-                    onClick={() => setIsRegisterModalOpen(true)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-discord-blurple text-white text-xs font-bold hover:bg-discord-blurple-hover transition-colors shadow-lg shadow-discord-blurple/25"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Register New Bot
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {bots.map((bot) => (
-                  <BotCard
-                    key={bot.id}
-                    bot={bot}
-                    onStart={handleStartBot}
-                    onStop={handleStopBot}
-                    onRestart={handleRestartBot}
-                    onUnregister={handleUnregisterBot}
-                    canManage={canManage}
-                  />
-                ))}
-              </div>
-            </div>
+            <BotRegistryView
+              bots={bots}
+              canManage={canManage}
+              onOpenRegister={() => setIsRegisterModalOpen(true)}
+              botActions={botActions}
+            />
           )}
 
-          {/* TAB 3: CONFIG EDITOR */}
           {currentTab === "config" && (
             <ConfigEditor
               config={config}
@@ -324,7 +370,6 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* TAB 4: GUILDS & COMMANDS */}
           {currentTab === "guilds" && (
             <GuildsExplorer
               guilds={guilds}
@@ -339,7 +384,6 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* TAB 5: MEMORY INSPECTOR */}
           {currentTab === "memory" && (
             <MemoryInspector
               onFetchHistory={async (botId, channelId) => {
@@ -356,7 +400,6 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* TAB 6: LOGS */}
           {currentTab === "logs" && <LiveEventStream events={events} />}
         </main>
       </div>

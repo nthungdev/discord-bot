@@ -1,5 +1,5 @@
-import React from "react";
 import type { LucideIcon } from "lucide-react";
+import type React from "react";
 
 interface StatCardProps {
   label: string;
@@ -17,7 +17,8 @@ export const StatCard: React.FC<StatCardProps> = ({
   variant = "blurple",
 }) => {
   const variantStyles = {
-    blurple: "text-discord-blurple bg-discord-blurple/10 border-discord-blurple/20",
+    blurple:
+      "text-discord-blurple bg-discord-blurple/10 border-discord-blurple/20",
     green: "text-discord-green bg-discord-green/10 border-discord-green/20",
     yellow: "text-discord-yellow bg-discord-yellow/10 border-discord-yellow/20",
     red: "text-discord-red bg-discord-red/10 border-discord-red/20",
