@@ -217,6 +217,13 @@ export class Config {
   private emojiOverrideGenerations: Map<string, number> = new Map();
   private inFlightLoad: Promise<void> | null = null;
   private loadGeneration: number = 0;
+  private templateVersion: number = 0;
+  private evaluatedTemplateCache: {
+    template: ServerTemplate;
+    version: number;
+    evaluated: ReturnType<ServerTemplate["evaluate"]>;
+    parsedJson: Map<ConfigParameter, unknown>;
+  } | null = null;
 
   private constructor() {}
 
@@ -252,6 +259,8 @@ export class Config {
     this.inFlightLoad = null;
     this.directusSnapshot = null;
     this.template = null;
+    this.templateVersion += 1;
+    this.evaluatedTemplateCache = null;
     this.inMemoryGuildOverrides.clear();
     this.overrideGenerations.clear();
     this.inMemoryGuildEmojiOverrides.clear();
@@ -303,6 +312,8 @@ export class Config {
           memoryStoreType: local.memoryStoreType,
         },
       });
+      this.templateVersion += 1;
+      this.evaluatedTemplateCache = null;
       this.lastFetchedAt = Date.now();
     } catch (error) {
       console.warn(
@@ -390,6 +401,8 @@ export class Config {
         const rc = getRemoteConfig();
         this.template = await rc.getServerTemplate();
       }
+      this.templateVersion += 1;
+      this.evaluatedTemplateCache = null;
       this.lastFetchedAt = Date.now();
     } catch (error) {
       console.warn(
@@ -416,11 +429,43 @@ export class Config {
     return loadPromise;
   }
 
-  private getConfig() {
+  private getEvaluatedTemplateCache() {
     if (!this.template) {
       return null;
     }
-    return this.template.evaluate();
+    if (
+      this.evaluatedTemplateCache &&
+      this.evaluatedTemplateCache.template === this.template &&
+      this.evaluatedTemplateCache.version === this.templateVersion
+    ) {
+      return this.evaluatedTemplateCache;
+    }
+    const evaluated = this.template.evaluate();
+    this.evaluatedTemplateCache = {
+      template: this.template,
+      version: this.templateVersion,
+      evaluated,
+      parsedJson: new Map<ConfigParameter, unknown>(),
+    };
+    return this.evaluatedTemplateCache;
+  }
+
+  private getConfig() {
+    return this.getEvaluatedTemplateCache()?.evaluated ?? null;
+  }
+
+  private getCachedJsonParam<T>(key: ConfigParameter, fallback: T): T {
+    const cache = this.getEvaluatedTemplateCache();
+    if (!cache) {
+      return fallback;
+    }
+    if (cache.parsedJson.has(key)) {
+      return cache.parsedJson.get(key) as T;
+    }
+    const strVal = cache.evaluated.getString(key);
+    const parsed = this.parseJsonConfig(strVal, fallback);
+    cache.parsedJson.set(key, parsed);
+    return parsed;
   }
 
   getLocalConfig(): AppConfigData {
@@ -503,12 +548,10 @@ export class Config {
       return this.applyGuildEmojiOverrides(snapshot.guildEmojis);
     }
     const fallback = this.getLocalConfig()[ConfigParameter.guildEmojis];
-    const config = this.getConfig();
-    if (!config) {
-      return this.applyGuildEmojiOverrides(fallback);
-    }
-    const strVal = config.getString(ConfigParameter.guildEmojis);
-    const parsedEmojis = this.parseJsonConfig(strVal, fallback);
+    const parsedEmojis = this.getCachedJsonParam(
+      ConfigParameter.guildEmojis,
+      fallback,
+    );
     return this.applyGuildEmojiOverrides(parsedEmojis);
   }
 
@@ -520,12 +563,7 @@ export class Config {
     const fallback = this.getLocalConfig()[
       ConfigParameter.bots
     ] as unknown as BotsConfig;
-    const config = this.getConfig();
-    if (!config) {
-      return this.applyGuildOverrides(fallback);
-    }
-    const strVal = config.getString(ConfigParameter.bots);
-    const parsedBots = this.parseJsonConfig(strVal, fallback);
+    const parsedBots = this.getCachedJsonParam(ConfigParameter.bots, fallback);
     return this.applyGuildOverrides(parsedBots);
   }
 
@@ -577,9 +615,8 @@ export class Config {
       case ConfigParameter.guildEmojis:
       case ConfigParameter.guildMembers:
       case ConfigParameter.aiSafetySettings: {
-        const strVal = config.getString(key);
-        return this.parseJsonConfig(
-          strVal,
+        return this.getCachedJsonParam(
+          key,
           this.getLocalConfig()[key],
         ) as never;
       }

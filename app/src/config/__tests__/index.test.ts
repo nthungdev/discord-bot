@@ -896,4 +896,71 @@ describe("Config", () => {
       },
     );
   });
+
+  describe("remote-config evaluation cache", () => {
+    it("caches template.evaluate() and JSON parsing between loads and invalidates on loadConfig()", async () => {
+      const config = Config.getInstance();
+      await config.init({ useLocalConfigOnly: true });
+
+      let botsPayload = JSON.stringify({
+        chatBot: {
+          guilds: {
+            "g-cache": {
+              replyChannelIds: ["ch-1"],
+              ignoredChannelIds: [],
+              respondToMentions: true,
+            },
+          },
+        },
+        policeBot: { guilds: {} },
+      });
+
+      const evaluateSpy = vi.fn(() => ({
+        getString: (key: string) =>
+          key === ConfigParameter.bots ? botsPayload : "",
+        getNumber: () => 0,
+      }));
+      const loadSpy = vi.fn(async () => {
+        botsPayload = JSON.stringify({
+          chatBot: {
+            guilds: {
+              "g-cache": {
+                replyChannelIds: ["ch-2"],
+                ignoredChannelIds: [],
+                respondToMentions: true,
+              },
+            },
+          },
+          policeBot: { guilds: {} },
+        });
+      });
+
+      const mutable = config as unknown as {
+        configSource: string;
+        localOnly: boolean;
+        template: { evaluate: typeof evaluateSpy; load: typeof loadSpy };
+      };
+      mutable.configSource = "remote-config";
+      mutable.localOnly = false;
+      mutable.template = { evaluate: evaluateSpy, load: loadSpy };
+
+      expect(
+        config.getBotGuildConfig("chatBot", "g-cache")?.replyChannelIds,
+      ).toEqual(["ch-1"]);
+      expect(
+        config.getBotGuildConfig("chatBot", "g-cache")?.replyChannelIds,
+      ).toEqual(["ch-1"]);
+      expect(evaluateSpy).toHaveBeenCalledTimes(1);
+
+      await config.loadConfig();
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+      expect(
+        config.getBotGuildConfig("chatBot", "g-cache")?.replyChannelIds,
+      ).toEqual(["ch-2"]);
+      expect(evaluateSpy).toHaveBeenCalledTimes(2);
+
+      // Restore local-only mode for subsequent tests
+      await config.init({ useLocalConfigOnly: true });
+    });
+  });
 });
