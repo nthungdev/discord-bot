@@ -41,6 +41,7 @@ export const DEFAULT_AMBIENT_RATE_LIMIT_SECONDS = 120;
 export const DEFAULT_SILENCE_MINUTES = 10;
 export const DEFAULT_AMBIENT_SNAPSHOT_LIMIT = 5;
 export const DEFAULT_FALLBACK_ATTACHMENT_LIMIT = 5;
+export const DISCORD_MAX_MESSAGE_FETCH_LIMIT = 100;
 
 /** Per-channel activity older than this no longer affects replies and is dropped. */
 export const CHANNEL_ACTIVITY_RETENTION_MS = 2 * 60 * 60 * 1000;
@@ -332,12 +333,13 @@ export async function fetchAmbientChannelSnapshot(
   beforeMessageId: string,
   limit: number = DEFAULT_AMBIENT_SNAPSHOT_LIMIT,
 ): Promise<string> {
-  if (!channel.isTextBased() || limit <= 0) {
+  const clampedLimit = Math.min(limit, DISCORD_MAX_MESSAGE_FETCH_LIMIT);
+  if (!channel.isTextBased() || clampedLimit <= 0) {
     return "";
   }
   try {
     const fetched = await channel.messages.fetch({
-      limit,
+      limit: clampedLimit,
       before: beforeMessageId,
     });
     if (fetched.size === 0) {
@@ -346,7 +348,7 @@ export async function fetchAmbientChannelSnapshot(
     return await formatAmbientChannelSnapshot(
       channel,
       fetched.toJSON() as Message<boolean>[],
-      limit,
+      clampedLimit,
     );
   } catch {
     return "";
@@ -441,7 +443,7 @@ function extractFallbackAttachments(
  * Fetches recent channel messages before the trigger message once so both
  * fallback attachments and ambient context reuse the same Discord REST call.
  */
-async function fetchRecentChannelContext(
+export async function fetchRecentChannelContext(
   channel: Message<boolean>["channel"],
   beforeMessageId: string,
   ambientLimit: number,
@@ -450,8 +452,12 @@ async function fetchRecentChannelContext(
   ambientSnapshot: string;
   fallbackAttachments: Array<{ uri: string; mimeType: string }>;
 }> {
+  const clampedAmbientLimit =
+    ambientLimit > 0
+      ? Math.min(ambientLimit, DISCORD_MAX_MESSAGE_FETCH_LIMIT)
+      : 0;
   const fetchLimit = Math.max(
-    ambientLimit > 0 ? ambientLimit : 0,
+    clampedAmbientLimit,
     needsFallbackAttachments ? DEFAULT_FALLBACK_ATTACHMENT_LIMIT : 0,
   );
   if (!channel.isTextBased() || fetchLimit <= 0) {
@@ -472,11 +478,11 @@ async function fetchRecentChannelContext(
       ? extractFallbackAttachments(recentMessages)
       : [];
     const ambientSnapshot =
-      ambientLimit > 0
+      clampedAmbientLimit > 0
         ? await formatAmbientChannelSnapshot(
             channel,
             recentMessages,
-            ambientLimit,
+            clampedAmbientLimit,
           )
         : "";
 
